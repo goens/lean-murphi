@@ -1,0 +1,9 @@
+name = "Murphi"
+defaultTargets = ["Murphi"]
+
+[[lean_lib]]
+name = "Murphi"
+
+[[lean_exe]]
+name = "murphi"
+root = "Main"
