@@ -340,7 +340,7 @@ macro_rules
         let expanded <- expandParamStr x'
         `(some $expanded)
     let dsSyn ← mapSyntaxArray vds λ d => `([murϕ_var_decls| $d])
-    `([Rule.simplerule $xSyn [murϕ_expr| $e] (List.join $dsSyn) [murϕ_statements| $stmts]])
+    `([Rule.simplerule $xSyn [murϕ_expr| $e] (List.flatten $dsSyn) [murϕ_statements| $stmts]])
   | `(mur_rule| ruleset $[$quantifiers];* do $[$rules];* endruleset ) => do
     let qs <- mapSyntaxArray quantifiers λ q => `([murϕ_quantifier| $q])
     let rs <- foldlSyntaxArrayJoin rules λ r => `([murϕ_rule| $r])
@@ -448,7 +448,7 @@ macro_rules
   | `(proc_decl| function $pi ($[$formals:formal];*) : $te; $[$decls:var_decls]* begin $[$opStmts:statements]? end) => do
     let formalsSyn ← mapSyntaxArray formals λ f => `([murϕ_formal| $f])
     let declsArray : Array Term ← decls.mapM λ d => `([murϕ_var_decls| $d])
-    let declsSyn : Term ← `(List.join $(Lean.quote declsArray.toList))
+    let declsSyn : Term ← `(List.flatten $(Lean.quote declsArray.toList))
     let stmts ← match opStmts with | none => `([]) | some ss => `([murϕ_statements| $ss])
     `([ProcDecl.function $(← expandParamIdent pi) $formalsSyn [murϕ_type_expr| $te] $declsSyn $stmts])
   | `(proc_decl| function $pi ($[$formals:formal];*) : $te;  $[$opStmts:statements]? end) => do
