@@ -392,7 +392,7 @@ macro_rules
   | `(mur_expr| $x:num ) => `(Murphi.Expr.integerConst $x)
   | `(mur_expr| $x:paramident($es:mur_expr,*) ) => do
     let args <- mapSyntaxArray es.getElems λ e => `([murϕ_expr|$e])
-    `(Murϕ.Expr.call $(← expandParamIdent x) $args)
+    `(Murphi.Expr.call $(← expandParamIdent x) $args)
 --  syntax paramident "(" expr,* ")" : expr -- still don't know what "actuals" are
 
 macro_rules
