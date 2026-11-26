@@ -1,6 +1,6 @@
-import Murphi.EDSL
+import Murphi.Syntax.EDSL
 
-open Murϕ
+open Murphi
 
 def foo := "bar"
 #eval [murϕ| var foo : baz]

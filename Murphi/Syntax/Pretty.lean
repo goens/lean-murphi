@@ -1,6 +1,6 @@
-import Murphi.AST
+import Murphi.Syntax.AST
 
-namespace Murϕ
+namespace Murphi
 
 def indent : Nat → String
   | Nat.zero => ""
@@ -200,3 +200,5 @@ def Program.toString : Program → String
 
 instance : ToString Program where toString := Program.toString
 instance : Repr Program where reprPrec := fun p _ => p.toString
+
+end Murphi

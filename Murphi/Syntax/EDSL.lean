@@ -1,10 +1,10 @@
 import Lean
 import Murphi.Util
-import Murphi.AST
-import Murphi.Pretty
+import Murphi.Syntax.AST
+import Murphi.Syntax.Pretty
 
 open Lean Syntax
-namespace Murϕ
+namespace Murphi
 
 declare_syntax_cat formal
 declare_syntax_cat proc_decl
@@ -372,24 +372,24 @@ macro_rules
 
 macro_rules
   | `(mur_expr| $p:justparam) => do do `( $(← expandJustParam p))
-  | `(mur_expr| $x + $y) => `(Murϕ.Expr.binop "+" [murϕ_expr| $x] [murϕ_expr| $y])
-  | `(mur_expr| $x - $y) => `(Murϕ.Expr.binop "-" [murϕ_expr| $x] [murϕ_expr| $y])
-  | `(mur_expr| $x * $y) => `(Murϕ.Expr.binop "*" [murϕ_expr| $x] [murϕ_expr| $y])
-  | `(mur_expr| $x / $y) => `(Murϕ.Expr.binop "/" [murϕ_expr| $x] [murϕ_expr| $y])
-  | `(mur_expr| $x % $y) => `(Murϕ.Expr.binop "%" [murϕ_expr| $x] [murϕ_expr| $y])
-  | `(mur_expr| $x | $y) => `(Murϕ.Expr.binop "|" [murϕ_expr| $x] [murϕ_expr| $y])
-  | `(mur_expr| $x & $y) => `(Murϕ.Expr.binop "&" [murϕ_expr| $x] [murϕ_expr| $y])
-  | `(mur_expr| $x -> $y) => `(Murϕ.Expr.binop "->" [murϕ_expr| $x] [murϕ_expr| $y])
-  | `(mur_expr| $x < $y) => `(Murϕ.Expr.binop "<" [murϕ_expr| $x] [murϕ_expr| $y])
-  | `(mur_expr| $x <= $y) => `(Murϕ.Expr.binop "<=" [murϕ_expr| $x] [murϕ_expr| $y])
-  | `(mur_expr| $x > $y) => `(Murϕ.Expr.binop ">" [murϕ_expr| $x] [murϕ_expr| $y])
-  | `(mur_expr| $x >= $y) => `(Murϕ.Expr.binop ">=" [murϕ_expr| $x] [murϕ_expr| $y])
-  | `(mur_expr| $x = $y) => `(Murϕ.Expr.binop "=" [murϕ_expr| $x] [murϕ_expr| $y])
-  | `(mur_expr| $x != $y) => `(Murϕ.Expr.binop "!=" [murϕ_expr| $x] [murϕ_expr| $y])
-  | `(mur_expr| !$x) => `(Murϕ.Expr.negation [murϕ_expr| $x])
+  | `(mur_expr| $x + $y) => `(Murphi.Expr.binop "+" [murϕ_expr| $x] [murϕ_expr| $y])
+  | `(mur_expr| $x - $y) => `(Murphi.Expr.binop "-" [murϕ_expr| $x] [murϕ_expr| $y])
+  | `(mur_expr| $x * $y) => `(Murphi.Expr.binop "*" [murϕ_expr| $x] [murϕ_expr| $y])
+  | `(mur_expr| $x / $y) => `(Murphi.Expr.binop "/" [murϕ_expr| $x] [murϕ_expr| $y])
+  | `(mur_expr| $x % $y) => `(Murphi.Expr.binop "%" [murϕ_expr| $x] [murϕ_expr| $y])
+  | `(mur_expr| $x | $y) => `(Murphi.Expr.binop "|" [murϕ_expr| $x] [murϕ_expr| $y])
+  | `(mur_expr| $x & $y) => `(Murphi.Expr.binop "&" [murϕ_expr| $x] [murϕ_expr| $y])
+  | `(mur_expr| $x -> $y) => `(Murphi.Expr.binop "->" [murϕ_expr| $x] [murϕ_expr| $y])
+  | `(mur_expr| $x < $y) => `(Murphi.Expr.binop "<" [murϕ_expr| $x] [murϕ_expr| $y])
+  | `(mur_expr| $x <= $y) => `(Murphi.Expr.binop "<=" [murϕ_expr| $x] [murϕ_expr| $y])
+  | `(mur_expr| $x > $y) => `(Murphi.Expr.binop ">" [murϕ_expr| $x] [murϕ_expr| $y])
+  | `(mur_expr| $x >= $y) => `(Murphi.Expr.binop ">=" [murϕ_expr| $x] [murϕ_expr| $y])
+  | `(mur_expr| $x = $y) => `(Murphi.Expr.binop "=" [murϕ_expr| $x] [murϕ_expr| $y])
+  | `(mur_expr| $x != $y) => `(Murphi.Expr.binop "!=" [murϕ_expr| $x] [murϕ_expr| $y])
+  | `(mur_expr| !$x) => `(Murphi.Expr.negation [murϕ_expr| $x])
   | `(mur_expr| ($e:mur_expr)) => `([murϕ_expr| $e])
-  | `(mur_expr| $x:designator ) => `(Murϕ.Expr.designator [murϕ_designator| $x])
-  | `(mur_expr| $x:num ) => `(Murϕ.Expr.integerConst $x)
+  | `(mur_expr| $x:designator ) => `(Murphi.Expr.designator [murϕ_designator| $x])
+  | `(mur_expr| $x:num ) => `(Murphi.Expr.integerConst $x)
   | `(mur_expr| $x:paramident($es:mur_expr,*) ) => do
     let args <- mapSyntaxArray es.getElems λ e => `([murϕ_expr|$e])
     `(Murϕ.Expr.call $(← expandParamIdent x) $args)
@@ -468,4 +468,4 @@ macro_rules
         constdecls := [murϕ_const_decls| $cdecls],
         procdecls := $procdeclsSyn, rules := $rulesSyn : Program})
 
-end Murϕ
+end Murphi
