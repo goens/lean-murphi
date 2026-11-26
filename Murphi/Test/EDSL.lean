@@ -1,4 +1,5 @@
 import Murphi.Syntax.EDSL
+import Murphi.Syntax.Typeclasses
 
 open Murphi
 
@@ -70,3 +71,10 @@ def onestmt := [murϕ| b := c ]
     --#mem.msg
   endalias;
 ]
+
+example : [murϕ_expr| a.b[1] + 2] = [murϕ_expr| a.b[1] + 2] := by decide
+example : [murϕ_expr| a.b + 2] ≠ [murϕ_expr| a.b.c + 2] := by decide
+example : [murϕ_expr| x + y] ≠ [murϕ_expr| x - y] := by decide
+example : somestmts ≠ somestmts' := by decide
+example : [murϕ_statement| for i : t do x := i; endfor] = [murϕ_statement| for i : t do x := i; endfor] := by decide
+#guard [murϕ_type_expr| array [0..3] of boolean] != [murϕ_type_expr| array [0..4] of boolean]
