@@ -1,5 +1,6 @@
-{"version": 7,
+{"version": "1.3.0",
  "packagesDir": ".lake/packages",
  "packages": [],
- "name": "murphi",
- "lakeDir": ".lake"}
+ "name": "Murphi",
+ "lakeDir": ".lake",
+ "fixedToolchain": false}
