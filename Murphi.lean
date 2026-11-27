@@ -1,2 +1,11 @@
-import Murphi.AST
-import Murphi.EDSL
+import Murphi.Syntax.AST
+import Murphi.Syntax.EDSL
+import Murphi.Syntax.Import
+import Murphi.Syntax.Pretty
+import Murphi.Syntax.Typeclasses
+import Murphi.Semantics.Domain
+import Murphi.Semantics.Purity
+import Murphi.Semantics.Core
+import Murphi.Semantics.Program
+import Murphi.Semantics.Lemmas
+import Murphi.Check.Explore
