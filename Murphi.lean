@@ -9,3 +9,4 @@ import Murphi.Semantics.Core
 import Murphi.Semantics.Program
 import Murphi.Semantics.Lemmas
 import Murphi.Check.Explore
+import Murphi.Check.Lemmas
