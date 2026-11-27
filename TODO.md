@@ -4,17 +4,16 @@
 
 Models that the EDSL cannot read are marked `lean skip -- unimplemented (…)` in
 `tests/rumur-suite/expected`, with the first construct that blocks each one.
+Differences that are accepted are in `DIFFERENCES.md`.
 
 - Standard Murphi (the Release 3.1 manual) that the EDSL does not read yet:
-  - C-style comments `/* … */` (79 of rumur's models)
-  - Keywords are case-insensitive (`Rule`, `TRUE`, `Boolean`)
-  - Identifiers are Lean's identifier tokens, which only approximate Murphi's (letters, digits and underscores, starting with a letter; those starting with `_` are reserved). Lean's allow `.`, `'`, `!`, `?`, unicode letters and `«…»`, and Lean's keywords (`fun`, `let`, `at`, `by`, …) cannot be used as Murphi identifiers. Compare with rumur's lexer too.
   - Declaration sections must come in the order `const`, `type`, `var`, each at most once, and before all procedures; Murphi allows any order and interleaving
   - Empty statement lists (`if c then end`)
   - Expansions (`macro_rules`) for syntax that is declared but never expanded: `put`, `switch` (whose cases also need `;` between statements), and `alias … do <rules> end` around rules (which also needs to allow a trailing `;`)
   - A negation as the operand of a comparison (`x = !y`): `!` has precedence 50 in the EDSL. In rumur it binds more loosely than comparisons, but is still accepted as a prefix there.
 - rumur extensions:
-  - Optional semicolons: after declarations, rules and the last statement, after function headers, and between formal parameters; empty declarations (`;;`)
+  - Optional semicolons: after declarations, rules and the last statement, after function headers, and between formal parameters; empty declarations and statements (`;;`)
+  - A trailing comma in an enum
   - Several names in one constant or type declaration (`A, B: 10`)
   - Messages before the expression in `assert`, and after it in `invariant`
   - Unicode operators (`≔`, `×`, `∨`, …), smart quotes, escapes in strings

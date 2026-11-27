@@ -13,50 +13,41 @@ alias-of-alias-stmt     ok 2
 amp-amp-and             ok 2
   lean skip -- unimplemented (optional semicolons)
 amp-with-typedef        ok 2
-  lean skip -- unimplemented (C comments)
+  lean reject -- unimplemented (bitwise operators)
 and-mixed               reject
   lean skip -- unimplemented (optional semicolons)
 and-return              ok 2
 apartment               ok 49
-  lean skip -- unimplemented (C comments)
+  lean skip -- unimplemented (a trailing comma in an enum)
 arithmetic-on-heterogeneous-ranges ok 10
-  lean skip -- unimplemented (C comments)
 array-assignment        ok 2
 assert-record           reject
 assert-syntax           ok 2
   lean skip -- unimplemented (messages before the expression in assert)
 assertion-type-limits   ok 2
-  lean skip -- unimplemented (C comments)
 assume-in-ruleset       ok 5
   lean skip -- unimplemented (optional semicolons)
 assume-statement        ok 2
   lean skip -- unimplemented (optional semicolons)
 assume-statement2       ok 2
-  lean skip -- unimplemented (C comments)
+  lean skip -- unimplemented (optional semicolons)
 assume-statement3       ok 2
   lean skip -- unimplemented (assume)
 assume-statement4       ok 2
-  lean skip -- unimplemented (C comments)
+  lean skip -- unimplemented (assume)
 bad-alias               reject
-  lean skip -- unimplemented (C comments)
 bad-array-index         reject
-  lean skip -- unimplemented (C comments)
 bad-element-lhs-in-or   reject
 bad-enum-print          error Assertion failed: forall y : enum { HELLO, WORLD } do false endforall
-  lean skip -- unimplemented (C comments)
+  lean error Assertion failed -- rumur reports an assert without a message by its expression
 bad-expr-type-ref       reject
-  lean skip -- unimplemented (C comments)
 bad-field               reject
-  lean skip -- unimplemented (C comments)
 bad-field-lhs-in-or     reject
 bad-function-call       reject
-  lean skip -- unimplemented (C comments)
 bad-function-parameter  reject
-  lean skip -- unimplemented (C comments)
 bad-invariant-number    error invariant failed
-  lean skip -- unimplemented (C comments)
+  lean skip -- unimplemented (optional semicolons)
 bad-lvalue              reject
-  lean skip -- unimplemented (C comments)
 basic-aliasrule         ok 2
   lean skip -- unimplemented (; after the last rule of an alias rule)
 basic-const             ok 2
@@ -64,9 +55,7 @@ basic-invariant         ok 1
 basic-ruleset           ok 2
 basic-ruleset2          ok 2
 basic-sandbox           ok 2
-  lean skip -- unimplemented (C comments)
 bfs-vs-dfs              error invariant failed
-  lean skip -- unimplemented (C comments)
 bitwise-and             ok 3
   lean skip -- unimplemented (optional semicolons)
 bitwise-and-enum        reject
@@ -85,13 +74,10 @@ bitwise-xor-enum        reject
   lean skip -- unimplemented (optional semicolons)
 boolean-array           ok 2
 boolean-array-index     ok 2
-  lean skip -- unimplemented (C comments)
 boolean-case            ok 2
-  lean reject -- unimplemented (case-insensitive keywords)
 boolean-const           ok 2
-  lean skip -- unimplemented (C comments)
 boolean-literal-case    ok 2
-  lean skip -- unimplemented (C comments)
+  lean skip -- unimplemented (empty statement lists)
 boolean-shadow          reject
   lean ok 3 -- no well-formedness pass yet: the keyword boolean can be declared
 bound-basic             ok 7
@@ -99,13 +85,10 @@ bound-illegal           reject
 bound-limit             ok 4
 bound-limit2            error invariant "x stays small" failed
 bound-unused            ok 2
-  lean skip -- unimplemented (C comments)
 call-no-lvalue          reject
-  lean skip -- unimplemented (C comments)
 cex-boolean             error invariant failed
 cex-boolean-startstate  error invariant failed
 cex-enum                error invariant failed
-  lean skip -- unimplemented (C comments)
 cex-enum-startstate     error invariant failed
 clear-complex           ok 2
 clear-simple            ok 2
@@ -145,19 +128,18 @@ cover-stmt-miss         error cover "x was 2" not hit
 cover-trivial           ok 2
   lean skip -- unimplemented (cover)
 diff-trace-arrays       error invariant failed
-  lean skip -- unimplemented (C comments)
 differing-range-passed-to-function ok 2
 differing-type-return   ok 2
 differing-type-return3  ok 2
 division                ok 3
 double-semicolon        ok 2
-  lean skip -- unimplemented (C comments)
+  lean skip -- unimplemented (empty statements)
 double-semicolon2       ok 2
   lean skip -- unimplemented (empty declarations)
 duplicate-enum-members  reject
-  lean skip -- unimplemented (C comments)
+  lean ok 2 -- no well-formedness pass yet: duplicate declarations are accepted
 duplicate-enum-members2 reject
-  lean skip -- unimplemented (C comments)
+  lean ok 2 -- no well-formedness pass yet: duplicate declarations are accepted
 duplicate-record-fields reject
   lean ok 2 -- no well-formedness pass yet: duplicate declarations are accepted
 duplicate-startstate    ok 2
@@ -166,9 +148,7 @@ duplicate-state-fields  reject
 enum-local-var          ok 1
 error-statement         error hello world
 error-string-injection  ok 2
-  lean skip -- unimplemented (C comments)
 escaping-expressions    error index out of range
-  lean skip -- unimplemented (C comments)
 for-step-0              reject
   lean error infinite loop due to step being 0 -- no well-formedness pass yet: a constant step of 0 is an error only when the loop runs
 for-step-0-dynamic      error infinite loop due to step being 0
@@ -182,11 +162,10 @@ for-step-neg-overflow   ok 2
 for-step-neg-overflow2  ok 2
 for-variants            ok 1
 fox-goose-beans         error invariant "goal" failed
-  lean skip -- unimplemented (C comments)
+  lean skip -- unimplemented (assume)
 function-and-field      ok 2
 function-call-in-if     ok 2
 function-in-guard       ok 2
-  lean skip -- unimplemented (C comments)
 function-modifying      ok 2
   lean reject -- functions with side effects are outside the fragment
 function-modifying2     ok 2
@@ -194,9 +173,7 @@ function-modifying2     ok 2
 function-order          reject
   lean ok 2 -- no well-formedness pass yet: a function can be used before its declaration
 function-param-intact   ok 2
-  lean skip -- unimplemented (C comments)
 function-return-ignored ok 2
-  lean skip -- unimplemented (C comments)
 function1               ok 2
 identifier-case         ok 2
 identifier-case2        ok 2
@@ -205,7 +182,7 @@ illegal-array-index     reject
   lean error index out of range -- no well-formedness pass yet: an empty index range is accepted
 index-out-of-range      error index out of range
 invariant-failure-message error invariant "hello world" failed
-  lean skip -- unimplemented (C comments)
+  lean skip -- unimplemented (optional semicolons)
 invariant-syntax        ok 2
   lean skip -- unimplemented (messages after the expression in invariant)
 isundefined-array       reject
@@ -222,7 +199,6 @@ isundefined-rvalue      reject
   lean error deadlock -- no well-formedness pass yet: isundefined on a non-designator is accepted
 isundefined-rvalue2     reject
 keyword-case            ok 2
-  lean skip -- unimplemented (case-insensitive keywords)
 liveness-in-ruleset     ok 11
   lean skip -- unimplemented (optional semicolons)
 liveness-in-ruleset2    error liveness property "x is y" violated
@@ -234,7 +210,7 @@ liveness-miss2          error liveness property "x is 10" violated
 liveness-miss3          error liveness property "x is 7" violated
   lean skip -- unimplemented (optional semicolons)
 liveness-statement      reject
-  lean skip -- unimplemented (C comments)
+  lean skip -- unimplemented (liveness)
 loop-variable-nonzero-start ok 2
 lsh-basic               ok 3
   lean skip -- unimplemented (optional semicolons)
@@ -255,7 +231,6 @@ mod-neg-1_2             ok 2
 multiple-const-decl     ok 2
   lean skip -- unimplemented (several names in one constant declaration)
 multiple-deadlocks      error deadlock
-  lean skip -- unimplemented (C comments)
 multiple-errors         error invariant failed
 multiple-parameters     ok 2
 multiple-parameters2    ok 2
@@ -263,22 +238,16 @@ multiple-parameters2    ok 2
 multiple-type-decls     ok 2
   lean skip -- unimplemented (several names in one type declaration)
 multiplication          ok 10
-  lean skip -- unimplemented (C comments)
 named-assert            ok 2
 negate-complex          reject
-  lean skip -- unimplemented (C comments)
 negate-value-type       ok 10
-  lean skip -- unimplemented (C comments)
 negation-of-range       ok 2
-  lean skip -- unimplemented (C comments)
 negative-numbers        ok 2
 no-cex-bug              error invariant failed
-  lean skip -- unimplemented (C comments)
 no-cex-bug2             ok 10
-  lean skip -- unimplemented (C comments)
+  lean skip -- unimplemented (liveness)
 non-boolean-condition   reject
 non-const-parameters    ok 2
-  lean skip -- unimplemented (C comments)
 octal-literal           reject
   lean ok 2 -- unimplemented (octal literals)
 octal-literal2          error out-of-range value
@@ -292,16 +261,14 @@ or-mixed                reject
   lean skip -- unimplemented (optional semicolons)
 or-return               ok 2
 out-of-range-function-parameter error out-of-range value
-  lean skip -- unimplemented (C comments)
 out-of-range-function-parameter2 error out-of-range value
-  lean skip -- unimplemented (C comments)
+  lean skip -- unimplemented (empty statement lists)
 pack-state-off          ok 2
 pipe-pipe-or            ok 2
   lean skip -- unimplemented (optional semicolons)
 pipe-with-typedef       ok 2
-  lean skip -- unimplemented (C comments)
+  lean reject -- unimplemented (bitwise operators)
 procedure-call-in-expr  reject
-  lean skip -- unimplemented (C comments)
 put-stmt                ok 2
   lean skip -- unimplemented (put)
 put-stmt2               ok 11
@@ -311,9 +278,8 @@ put-stmt3               ok 2
 put-stmt4               ok 2
   lean skip -- unimplemented (put)
 put-string-injection    ok 2
-  lean skip -- unimplemented (C comments)
+  lean skip -- unimplemented (put)
 quantifier-signed-range ok 3
-  lean skip -- unimplemented (C comments)
 range-and               ok 2
   lean reject -- unimplemented (bitwise operators)
 read-slice              ok 0
@@ -333,7 +299,7 @@ reference-function-parameter2 ok 2
 reference-function-parameter3 ok 2
   lean reject -- functions with side effects are outside the fragment
 regression-bad-assumption-check ok 1
-  lean skip -- unimplemented (C comments)
+  lean skip -- unimplemented (assume)
 return-expression-from-rule reject
 return-from-rule        ok 1
 return-from-ruleset     ok 1
@@ -356,11 +322,8 @@ ruleset-invariant       ok 2
   lean skip -- unimplemented (a negation as the operand of a comparison)
 ruleset-startstate      ok 2
 ruleset-trace           error Assertion failed: failed assertion
-  lean skip -- unimplemented (C comments)
 ruleset-trace2          error Assertion failed: failed assertion
-  lean skip -- unimplemented (C comments)
 ruleset-trace3          error Assertion failed: failed assertion
-  lean skip -- unimplemented (C comments)
 scalarset-cex           error invariant failed
   lean skip -- unimplemented (scalarset)
 scalarset-put           ok 2
@@ -398,30 +361,18 @@ smart-quotes            error deadlock
   lean skip -- unimplemented (smart quotes)
 smt-add                 error read of undefined value
 smt-array-bool-index    error read of undefined value
-  lean skip -- unimplemented (C comments)
 smt-array-bool-value    error read of undefined value
-  lean skip -- unimplemented (C comments)
 smt-array-bool-value-and-index error read of undefined value
-  lean skip -- unimplemented (C comments)
 smt-array-enum-index    error read of undefined value
-  lean skip -- unimplemented (C comments)
 smt-array-enum-index2   error read of undefined value
-  lean skip -- unimplemented (C comments)
 smt-array-enum-value    error read of undefined value
-  lean skip -- unimplemented (C comments)
 smt-array-enum-value-and-index error read of undefined value
-  lean skip -- unimplemented (C comments)
 smt-array-enum-value-and-index2 error read of undefined value
-  lean skip -- unimplemented (C comments)
 smt-array-enum-value2   error read of undefined value
-  lean skip -- unimplemented (C comments)
 smt-array-of-record     error read of undefined value
 smt-array-range         error read of undefined value
-  lean skip -- unimplemented (C comments)
 smt-array-range2        error read of undefined value
-  lean skip -- unimplemented (C comments)
 smt-bool-literal        error read of undefined value
-  lean skip -- unimplemented (C comments)
 smt-bv-add              error read of undefined value
 smt-bv-band             error read of undefined value
   lean skip -- unimplemented (optional semicolons)
@@ -456,7 +407,7 @@ smt-bv-sub              error read of undefined value
 smt-bv-xor              error read of undefined value
   lean skip -- unimplemented (optional semicolons)
 smt-const               error read of undefined value
-  lean skip -- unimplemented (C comments)
+  lean skip -- unimplemented (optional semicolons)
 smt-div                 error read of undefined value
 smt-enum                error read of undefined value
 smt-enum-typeexprid     error read of undefined value
@@ -480,24 +431,16 @@ smt-mul                 error read of undefined value
 smt-neg                 error read of undefined value
 smt-negative-literal    error read of undefined value
 smt-nested-array        error read of undefined value
-  lean skip -- unimplemented (C comments)
 smt-range               error read of undefined value
 smt-record-bool-field   error read of undefined value
-  lean skip -- unimplemented (C comments)
 smt-record-bool-field2  error read of undefined value
-  lean skip -- unimplemented (C comments)
 smt-record-enum-field   error read of undefined value
-  lean skip -- unimplemented (C comments)
 smt-record-enum-field2  error read of undefined value
-  lean skip -- unimplemented (C comments)
 smt-record-of-array     error read of undefined value
 smt-record-range-field  error read of undefined value
-  lean skip -- unimplemented (C comments)
 smt-record-range-field2 error read of undefined value
-  lean skip -- unimplemented (C comments)
 smt-shadowed-decl       error read of undefined value
 smt-simplify            error read of undefined value
-  lean skip -- unimplemented (C comments)
 smt-sub                 error read of undefined value
 smt-typedecl-boolean    error read of undefined value
 smt-typeexprid          error read of undefined value
@@ -509,7 +452,7 @@ string-escape1          reject
 string-escape2          ok 2
 string-escape3          ok 2
 string-injection        ok 1
-  lean skip -- unimplemented (C comments)
+  lean skip -- unimplemented (optional semicolons)
 switch-nested           ok 11
   lean skip -- unimplemented (switch)
 switch-stmt1            ok 4
@@ -519,16 +462,14 @@ switch-stmt2            ok 2
 switch-stmt3            reject
   lean skip -- unimplemented (switch)
 ternary-operator        ok 2
-  lean skip -- unimplemented (C comments)
 trivial-function        ok 2
 two-enums               ok 2
   lean skip -- unimplemented (declaration sections in any order)
 type-shadowing          ok 2
 type-shadowing2         ok 2
 uint64-model            ok 2
-  lean skip -- unimplemented (C comments)
+  lean reject -- --value-type auto is not mirrored: a literal beyond int64 does not fit
 uint64-model2           reject
-  lean skip -- unimplemented (C comments)
 undefine-aggregate      ok 3
 undefined-assign        ok 2
   lean reject -- unimplemented (the expression undefined)
@@ -561,6 +502,5 @@ write-out-of-range      error out-of-range value
 write-out-of-range2     error out-of-range value
 write-out-of-range3     error out-of-range value
 xml-escape-increment    error invariant failed
-  lean skip -- unimplemented (C comments)
 xor-mixed               reject
   lean skip -- unimplemented (optional semicolons)

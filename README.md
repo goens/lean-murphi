@@ -17,7 +17,8 @@ The models in `tests/rumur`, and a copy of rumur's own test suite in
   from an actual run.
 
 The copy of rumur's suite is of rumur commit `903a90cc` (the `.m` files of
-`rumur/tests`, unchanged).
+`rumur/tests`, unchanged). `DIFFERENCES.md` lists the accepted differences from
+rumur in how models are read and reported.
 
 Both need a rumur executable, given by `RUMUR`, and a C compiler, given by `CC`
 (default `cc`). By default they use a local copy of rumur built in `rumur/build`,

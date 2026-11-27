@@ -26,7 +26,7 @@ longer applies, because the semantics agrees with rumur or can read a model it
 skips, is a failure too.
 
 `lake test -- --update` rewrites the rumur lines from the actual outcomes and
-keeps the `lean` lines. Other arguments restrict the run to the models whose
+keeps the `lean` lines, except those that no longer apply. Other arguments restrict the run to the models whose
 path ends in one of them. The rumur binary and the C compiler are taken from
 `RUMUR` and `CC`, as in `run.sh`.
 -/
@@ -271,6 +271,8 @@ inductive Status
   | expected (reason : String)
   | skip (reason : String)
   | fail (reason : String)
+  /-- A failure because the `lean` line no longer applies; `--update` drops it. -/
+  | stale (reason : String)
 
 structure Result where
   status : Status
@@ -286,7 +288,7 @@ def checkLean (f : MurphiFile) (st : Settings) (rumur : Outcome) : Option LeanEx
       let got := leanOutcome (p.check st.cfg st.deadlock)
       match lean with
       | some (.outcome want reason) =>
-        if got == rumur then .fail s!"agrees with rumur ({got.toString}), but a lean line says {want.toString}"
+        if got == rumur then .stale s!"agrees with rumur ({got.toString}), but a lean line says {want.toString}"
         else if got == want then .expected s!"{got.toString} -- {reason}"
         else .fail s!"semantics: {got.toString}; expected {want.toString}"
       | _ =>
@@ -303,7 +305,7 @@ def runTest (tools : Tools) (f : MurphiFile) (expect : Option Expect) : IO Resul
   if got != want then
     return { status := .fail s!"rumur: {got.toString}; expected {want.toString}", rumur := got }
   if let (some (.skip reason), .ok _) := (e.lean, f.program) then
-    return { status := .fail s!"a lean line skips it ({reason}), but the model can be read", rumur := got }
+    return { status := .stale s!"a lean line skips it ({reason}), but the model can be read", rumur := got }
   match settings {} flags with
   | .error why => return { status := .skip why, rumur := got }
   | .ok st => return { status := checkLean f st got e.lean, rumur := got }
@@ -357,14 +359,18 @@ def main (args : List String) : IO UInt32 := do
         | .pass => pure (pass + 1, exp, skip, fail)
         | .expected why => do IO.println s!"DIFF {name f}: {why}"; pure (pass, exp + 1, skip, fail)
         | .skip why => do IO.println s!"SKIP {name f}: {why}"; pure (pass, exp, skip + 1, fail)
-        | .fail why => do IO.println s!"FAIL {name f}: {why}"; pure (pass, exp, skip, fail + 1)
+        | .fail why | .stale why => do IO.println s!"FAIL {name f}: {why}"; pure (pass, exp, skip, fail + 1)
     if update then
       let actual := files.zip results.toList |>.map fun (f, r) => (name f, r.rumur)
+      let stale := files.zip results.toList |>.filterMap fun (f, r) =>
+        if r.status matches .stale _ then some (name f) else none
       let entries := (actual.map (·.1) ++ (expected.map (·.1)).filter (!(actual.map (·.1)).contains ·))
       let lines := entries.mergeSort (· ≤ ·) |>.filterMap fun n =>
         let old := expected.lookup n
         match (actual.lookup n).join, old with
-        | some o, _ => some (Expect.render n { rumur := .ok o, lean := old.bind (·.lean) })
+        | some o, _ =>
+          let lean := if stale.contains n then none else old.bind (·.lean)
+          some (Expect.render n { rumur := .ok o, lean })
         | none, some e => some (Expect.render n e)
         | none, none => none
       IO.FS.writeFile expectedPath ("\n".intercalate lines ++ "\n")
