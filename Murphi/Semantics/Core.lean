@@ -170,7 +170,7 @@ end Ctx
 
 /-- Results of arithmetic must fit the value type, as in rumur. -/
 def checkOverflow (vt : ValueType) (op : String) (n : Int) : Except Err Value :=
-  if vt.fits n then pure (.int n) else throw (.runtime s!"integer overflow in {op}")
+  if vt.fits n then pure (.int n) else throw (.runtime (.overflow op))
 
 /-- The strict binary operators. The lazy ones (`&`, `|`, `->`) are handled in
 `Expr.denote`. -/
@@ -181,11 +181,11 @@ def evalBinop (vt : ValueType) (op : BinOp) (v w : Value) : Except Err Value := 
   | "*" => checkOverflow vt "multiplication" ((← v.asInt) * (← w.asInt))
   | "/" =>
     let (a, b) := (← v.asInt, ← w.asInt)
-    if b == 0 then throw (.runtime "division by zero")
+    if b == 0 then throw (.runtime .divisionByZero)
     checkOverflow vt "division" (a.tdiv b)
   | "%" =>
     let (a, b) := (← v.asInt, ← w.asInt)
-    if b == 0 then throw (.runtime "modulus by zero")
+    if b == 0 then throw (.runtime .modulusByZero)
     -- `a.tmod b` lies between `a` and 0, so it always fits; in particular
     -- `MIN % -1 = 0`, which rumur special-cases to avoid C's undefined behaviour.
     return .int (a.tmod b)
@@ -201,7 +201,7 @@ def evalBinop (vt : ValueType) (op : BinOp) (v w : Value) : Except Err Value := 
 /-- `for x := lo to hi by step`: the values lo, lo+step, ... up to hi
 (down to hi if step is negative). -/
 def rangeValues (lo hi step : Int) : Except Err (List Value) :=
-  if step == 0 then throw (.runtime "for loop with step 0")
+  if step == 0 then throw (.runtime .forStepZero)
   else
     let n := ((hi - lo) / step + 1).toNat
     pure <| (List.range n).map fun (k : Nat) => .int (lo + k * step)
@@ -209,7 +209,7 @@ def rangeValues (lo hi step : Int) : Except Err (List Value) :=
 /-- Out-of-range array indices are runtime errors. -/
 def checkIndex (idx : Ty) (i : Value) : Except Err Unit :=
   if (idx.values.getD []).contains i then pure ()
-  else throw (.runtime s!"array index {repr i} out of bounds")
+  else throw (.runtime .indexOutOfRange)
 
 /-- Functions are side-effect free (see `Purity.lean`), so the store after the
 call is the one before it. -/
@@ -442,9 +442,9 @@ def Statement.denote : Statement → Ctx → StmtM Unit
   | .undefine x, ctx => do
     let (l, t) ← locate (.mk x []) ctx
     writeLoc l t.undefValue
-  | .errorstmt msg, _ => throw (.err (.runtime msg))
+  | .errorstmt msg, _ => throw (.err (.runtime (.error msg)))
   | .assertstmt e msg, ctx => do
-    unless ← evalCond e ctx do throw (.err (.runtime s!"assertion failed: {msg}"))
+    unless ← evalCond e ctx do throw (.err (.runtime (.assertion msg)))
   | .putstmtexp e, ctx => do
     let _ ← e.denote ctx
   | .putstmtstr _, _ => pure ()
@@ -501,7 +501,7 @@ def mkProcSem (ctx : Ctx) (formals : List (ID × Bool × Ty)) (retTy : Option Ty
     match r, retTy with
     | .ok (), none | .error (.ret none), none => pure none
     | .error (.ret (some v)), some t => do t.check v; pure (some v)
-    | .ok (), some _ => throw (.runtime "function ended without returning a value")
+    | .ok (), some _ => throw (.runtime .missingReturn)
     | .error (.ret _), _ => throw (.static "return value does not match declaration")
     | .error (.err e), _ => throw e
 

@@ -46,12 +46,31 @@ inductive Ty
   | array : Ty → Ty → Ty
   deriving Repr, Inhabited
 
+/-- Errors in the model, which Murphi reports when the verifier reaches them. -/
+inductive RuntimeErr
+  /-- A failed `assert`, with its message. -/
+  | assertion : String → RuntimeErr
+  /-- An `error` statement, with its message. -/
+  | error : String → RuntimeErr
+  /-- A value outside the range of the type it is stored as: value, lower and
+  upper bound. -/
+  | outOfRange : Int → Int → Int → RuntimeErr
+  | indexOutOfRange
+  | undefinedRead
+  /-- An arithmetic result that does not fit the value type, with the operation
+  (`addition`, `negation`, ...). -/
+  | overflow : String → RuntimeErr
+  | divisionByZero
+  | modulusByZero
+  | forStepZero
+  /-- A function ended without a `return`. -/
+  | missingReturn
+  deriving Repr, DecidableEq, Inhabited
+
 /-- Ways in which evaluation can fail. -/
 inductive Err
-  /-- A Murphi runtime error: failed assertion, `error` statement, out-of-range
-  assignment or index, read of an undefined value, or division by zero. Murphi
-  reports these as errors in the model. -/
-  | runtime : String → Err
+  /-- An error in the model, which Murphi reports at runtime. -/
+  | runtime : RuntimeErr → Err
   /-- The program is ill-formed (unbound name, type mismatch, ...) or uses a
   construct outside the supported fragment. Murphi would reject such a program
   at compile time; for well-formed programs this never happens. -/
@@ -133,7 +152,7 @@ def Value.isScalar : Value → Bool
 /-- Reading an undefined scalar is an error, as in rumur. Compound values may
 still contain undefined parts. -/
 def Value.readDefined (v : Value) : Except Err Value :=
-  if v.isUndef then throw (.runtime "read of undefined value") else pure v
+  if v.isUndef then throw (.runtime .undefinedRead) else pure v
 
 def Value.asBool : Value → Except Err Bool
   | .bool b => pure b
@@ -153,7 +172,7 @@ location is built, so a missing index only arises for read-only values. -/
 def lookupElem (es : List (Value × Value)) (i : Value) : Except Err Value :=
   match es.lookup i with
   | some v => pure v
-  | none => throw (.runtime s!"array index {repr i} out of bounds")
+  | none => throw (.runtime .indexOutOfRange)
 
 /-- The part of a value at a path. -/
 def Value.get : Value → List Selector → Except Err Value
@@ -258,7 +277,7 @@ def Ty.check : Ty → Value → Except Err Unit
   | .bool, .bool _ => pure ()
   | .range lo hi, .int n =>
     if lo ≤ n ∧ n ≤ hi then pure ()
-    else throw (.runtime s!"value {n} out of range {lo}..{hi}")
+    else throw (.runtime (.outOfRange n lo hi))
   | .enum cs, .enum c =>
     if cs.contains c then pure () else throw (.static s!"{c} is not a constant of enum {cs}")
   | .record fts, .record fvs => Ty.checkFields fts fvs
@@ -281,8 +300,20 @@ end
 
 /-! ## Errors -/
 
+def RuntimeErr.toString : RuntimeErr → String
+  | .assertion msg => s!"assertion failed: {msg}"
+  | .error msg => msg
+  | .outOfRange n lo hi => s!"value {n} out of range {lo}..{hi}"
+  | .indexOutOfRange => "index out of range"
+  | .undefinedRead => "read of undefined value"
+  | .overflow op => s!"integer overflow in {op}"
+  | .divisionByZero => "division by zero"
+  | .modulusByZero => "modulus by zero"
+  | .forStepZero => "for loop with step 0"
+  | .missingReturn => "function ended without returning a value"
+
 def Err.toString : Err → String
-  | .runtime msg => s!"runtime error: {msg}"
+  | .runtime e => s!"runtime error: {e.toString}"
   | .static msg => s!"static error: {msg}"
   | .outOfFuel => "out of fuel (call depth or loop iterations exceeded)"
 
