@@ -126,6 +126,23 @@ def Value.isUndef : Value → Bool
   | .undef => true
   | _ => false
 
+def Value.isScalar : Value → Bool
+  | .bool _ | .int _ | .enum _ => true
+  | _ => false
+
+/-- Reading an undefined scalar is an error, as in rumur. Compound values may
+still contain undefined parts. -/
+def Value.readDefined (v : Value) : Except Err Value :=
+  if v.isUndef then throw (.runtime "read of undefined value") else pure v
+
+def Value.asBool : Value → Except Err Bool
+  | .bool b => pure b
+  | v => throw (.static s!"expected a boolean, got {repr v}")
+
+def Value.asInt : Value → Except Err Int
+  | .int n => pure n
+  | v => throw (.static s!"expected an integer, got {repr v}")
+
 def lookupField (fs : List (ID × Value)) (f : ID) : Except Err Value :=
   match fs.lookup f with
   | some v => pure v

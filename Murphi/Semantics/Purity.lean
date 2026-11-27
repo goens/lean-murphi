@@ -23,7 +23,7 @@ def ProcDecl.name : ProcDecl → ID
 def ProcDecl.formals : ProcDecl → List Formal
   | .procedure _ fs .. | .function _ fs .. => fs
 
-def ProcDecl.modes (p : ProcDecl) : List Bool :=
+def ProcDecl.varParams (p : ProcDecl) : List Bool :=
   p.formals.flatMap fun (.mk isVar xs _) => xs.map fun _ => isVar
 
 /-! ## Calls in expressions -/
@@ -99,7 +99,7 @@ structure ProcInfo where
   /-- The procedures and functions that may write globals. -/
   writers : List ID
   /-- `true` for each `var` parameter. -/
-  modes : ID → List Bool
+  varParams : ID → List Bool
 
 def ProcInfo.callsWriter (info : ProcInfo) (calls : List ID) : Bool :=
   calls.any info.writers.contains
@@ -107,7 +107,7 @@ def ProcInfo.callsWriter (info : ProcInfo) (calls : List ID) : Bool :=
 /-- A procedure call writes globals if the procedure does, or if a non-local
 designator is passed as a `var` argument. -/
 def ProcInfo.callWrites (info : ProcInfo) (scope : Scope) (p : ID) (args : List Expr) : Bool :=
-  info.writers.contains p || ((info.modes p).zip args).any fun
+  info.writers.contains p || ((info.varParams p).zip args).any fun
     | (true, .designator d) => !scope.isLocal d.root
     | _ => false
 
@@ -172,11 +172,11 @@ def ProcDecl.writesGlobal (info : ProcInfo) (p : ProcDecl) : Bool :=
 /-- The procedures and functions that may write globals: the least fixpoint
 over the call graph, reached after at most one round per procedure. -/
 def writers (ps : List ProcDecl) : List ID :=
-  let modes (x : ID) := ((ps.find? (·.name == x)).map (·.modes)).getD []
+  let varParams (x : ID) := ((ps.find? (·.name == x)).map (·.varParams)).getD []
   let rec go : Nat → List ID
     | 0 => []
     | n + 1 =>
-      let info := { writers := go n, modes }
+      let info := { writers := go n, varParams }
       (ps.filter (·.writesGlobal info)).map (·.name)
   go (ps.length + 1)
 
@@ -185,7 +185,7 @@ def impureFunctions (ps : List ProcDecl) : List ID :=
   let ws := writers ps
   ps.filterMap fun p =>
     match p with
-    | .function x .. => if p.modes.any id || ws.contains x then some x else none
+    | .function x .. => if p.varParams.any id || ws.contains x then some x else none
     | .procedure .. => none
 
 end Murphi
