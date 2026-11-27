@@ -109,19 +109,12 @@ const-folding6          ok 2
 const-of-function-call  reject
   lean ok 2 -- no well-formedness pass yet: a constant can be defined by a function call
 cover-basic             ok 2
-  lean skip -- unimplemented (cover)
 cover-basic2            ok 4
-  lean skip -- unimplemented (cover)
 cover-miss              error cover "x was 2" not hit
-  lean skip -- unimplemented (cover)
 cover-multiple          error cover "x was 2" not hit
-  lean skip -- unimplemented (cover)
 cover-stmt              ok 2
-  lean skip -- unimplemented (cover)
 cover-stmt-miss         error cover "x was 2" not hit
-  lean skip -- unimplemented (cover)
 cover-trivial           ok 2
-  lean skip -- unimplemented (cover)
 diff-trace-arrays       error invariant failed
 differing-range-passed-to-function ok 2
 differing-type-return   ok 2

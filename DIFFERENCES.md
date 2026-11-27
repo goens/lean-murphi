@@ -18,7 +18,7 @@ This file documents differences in the supported fragment for both cases.
 - Unsupported features:
   - From Murphi: empty statement lists (`if c then end`), a negation as the
     operand of a comparison (`x = !y`), and functions with side effects.
-  - From rumur's extensions: `cover`, `liveness`, bitwise operators and shifts,
+  - From rumur's extensions: `liveness`, bitwise operators and shifts,
     octal literals (rejected, as are Lean's `0b` and `0o`), `undefined` as
     an expression, unicode operators, smart quotes, escapes in strings, several
     names in one constant or type declaration, messages before the expression
@@ -40,9 +40,17 @@ Everything for imported files, and additionally:
   integer type that holds every number in the model, while the semantics uses
   `Config.valueType`, `int32` by default. To agree with the semantics, rumur
   must be run with the matching `--value-type`, e.g. `int32_t`.
-- An `assume` reached while evaluating an invariant or a top-level assumption
-  (in a function it calls) makes rumur drop the state, while the semantics
-  would report an error. Such programs are rejected.
+- An `assume` reached while evaluating an invariant, a top-level assumption or
+  a global cover (in a function it calls) makes rumur drop the state, while the
+  semantics would report an error. Such programs are rejected.
+- Covers: the semantics only counts cover statements in valid transitions,
+  while rumur also counts those in transitions that a failed assumption
+  discards. Programs with cover statements and assumptions are rejected. So are
+  programs with two covers with the same message, as the semantics identifies
+  covers by their messages, and with cover statements in functions, as calls
+  in expressions do not record them. Covers without a message are rejected too:
+  rumur names them by their expression, but the C code it generates for them
+  does not compile.
 
 ## Reported errors
 

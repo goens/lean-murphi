@@ -111,6 +111,7 @@ private partial def statementFmt : Statement → Format
   | .errorstmt msg => "error " ++ msg.quote
   | .assertstmt e msg => "assert " ++ exprFmt e ++ (if msg.isEmpty then "" else " " ++ msg.quote)
   | .assume e msg => "assume " ++ (if msg.isEmpty then "" else msg.quote ++ " ") ++ exprFmt e
+  | .cover e msg => "cover " ++ (if msg.isEmpty then "" else msg.quote ++ " ") ++ exprFmt e
   | .putstmtexp e => "put " ++ exprFmt e
   | .putstmtstr s => "put " ++ s.quote
   | .returnstmt none => "return"
@@ -141,6 +142,7 @@ private partial def ruleFmt : Rule → Format
   | .startstate name decls stmts => "startstate" ++ nameFmt name ++ bodyFmt decls stmts
   | .invariant name e => "invariant" ++ nameFmt name ++ " " ++ exprFmt e
   | .assumption name e => "assume" ++ nameFmt name ++ " " ++ exprFmt e
+  | .cover name e => "cover" ++ nameFmt name ++ " " ++ exprFmt e
   | .ruleset qs rules =>
     "ruleset " ++ sep "; " (qs.map quantifierFmt) ++ " do" ++ block (rules.map ruleFmt) ++ br ++ "end"
   | .aliasrule as rules =>

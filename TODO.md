@@ -19,7 +19,7 @@ Differences that are accepted are in `DIFFERENCES.md`.
 ## Fragment
 
 - Symmetry reduction for scalarsets, to match rumur's state counts with its default `--symmetry-reduction`
-- Properties of the explored state space: `cover` and `liveness` (rumur extensions)
+- `liveness` (a rumur extension)
 - Bitwise operators and shifts (a rumur extension): `^`, `~`, `<<`, `>>`, and `&`/`|` on integers
 - Checker options that `lake test` skips: `--deadlock-detection stuck`, `--bound`, `--max-errors`
 

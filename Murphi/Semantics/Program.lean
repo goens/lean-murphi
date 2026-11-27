@@ -1,5 +1,5 @@
 import Murphi.Semantics.Core
-import Murphi.Semantics.Assumptions
+import Murphi.Semantics.Covers
 
 /-!
 # Semantics of Murphi programs
@@ -11,7 +11,9 @@ global variables, a `Store` with one slot per global):
 * each rule instance gives a guard and an action on states,
 * each invariant gives a predicate on states,
 * each assumption (a top-level `assume`, a rumur extension) gives a predicate
-  on states; states that do not satisfy it are dropped.
+  on states; states that do not satisfy it are dropped,
+* each global cover (a rumur extension) gives a predicate on states, and
+  startstates and actions are labelled with the cover statements they hit.
 
 Rulesets are expanded: `ruleset i : T do R endruleset` gives one copy of `R`
 for every value of `T`, with `i` bound to that value, as Murphi does. Aliases
@@ -22,7 +24,8 @@ A startstate, guard or action that ends in a failed `assume` statement
 
 `TransitionSystem.Safe` states what Murphi checks when it reports no errors:
 every reachable state satisfies every invariant, and no startstate, guard,
-action or assumption fails.
+action, assumption or cover fails. `TransitionSystem.CoversHit` states that
+every cover is hit, which rumur checks after that.
 -/
 
 namespace Murphi
@@ -30,11 +33,17 @@ namespace Murphi
 structure RuleInst where
   name : String
   guard : ExprM Bool
-  action : StoreM Unit
+  /-- The action, with the covers it hits. -/
+  run : StoreM (List String)
+
+def RuleInst.action (r : RuleInst) : StoreM Unit := discard r.run
 
 structure StartInst where
   name : String
-  init : Except Err Store
+  /-- The initial state, with the covers hit on the way. -/
+  start : Except Err (List String × Store)
+
+def StartInst.init (st : StartInst) : Except Err Store := Prod.snd <$> st.start
 
 structure InvInst where
   name : String
@@ -45,20 +54,22 @@ structure Rules where
   startstates : List StartInst := []
   invariants : List InvInst := []
   assumptions : List InvInst := []
+  covers : List InvInst := []
 
 instance : Append Rules where
   append r₁ r₂ := ⟨r₁.rules ++ r₂.rules, r₁.startstates ++ r₂.startstates,
-    r₁.invariants ++ r₂.invariants, r₁.assumptions ++ r₂.assumptions⟩
+    r₁.invariants ++ r₂.invariants, r₁.assumptions ++ r₂.assumptions, r₁.covers ++ r₂.covers⟩
 
 /-- Run a rule body: local declarations go on top of the store and are popped
-again afterwards, leaving only the `globals` slots. A `return` ends the body. -/
+again afterwards, leaving only the `globals` slots. A `return` ends the body.
+The result is the list of covers hit. -/
 def denoteBody (globals : Nat) (decls : List Decl) (body : List Statement) (ctx : Ctx) :
-    StoreM Unit := do
+    StoreM (List String) := do
   let ctx ← declare decls ctx
-  let (r, s) := (Statement.denoteList body ctx).exec (← get)
+  let (r, s, ms) := (Statement.denoteList body ctx).exec (← get)
   set (s.shrink globals)
   match r with
-  | .ok () | .error (.ret none) => pure ()
+  | .ok () | .error (.ret none) => pure ms
   | .error (.ret (some _)) => throw (.static "return statement in rule or startstate returns a value")
   | .error (.err e) => throw e
 
@@ -94,11 +105,11 @@ def Rule.denote (globals : Nat) (init : Store) :
           match guard with
           | none => pure true
           | some g => evalCond g (← pre)
-        action := do denoteBody globals decls body (← pre) }] }
+        run := do denoteBody globals decls body (← pre) }] }
   | .startstate name decls body, _, pre, bs => pure {
       startstates := [{
         name := instanceName (name.getD "") bs
-        init := Prod.snd <$> (do denoteBody globals decls body (← pre) : StoreM Unit).run init }] }
+        start := (do denoteBody globals decls body (← pre) : StoreM _).run init }] }
   | .invariant name e, _, pre, bs => pure {
       invariants := [{
         name := instanceName (name.getD "") bs
@@ -106,6 +117,11 @@ def Rule.denote (globals : Nat) (init : Store) :
   | .assumption name e, _, pre, bs => pure {
       assumptions := [{
         name := instanceName (name.getD "") bs
+        holds := do evalCond e (← pre) }] }
+  -- A cover in a ruleset is one cover, hit by any of its instances.
+  | .cover name e, _, pre, _ => pure {
+      covers := [{
+        name := name.getD ""
         holds := do evalCond e (← pre) }] }
   | .ruleset qs rs, ctx, pre, bs => do
     let bss ← quantBindings qs ctx
@@ -135,6 +151,12 @@ structure TransitionSystem where
   invariants : List InvInst
   /-- States that do not satisfy these are dropped (`assume` at the top level). -/
   assumptions : List InvInst
+  /-- The global covers, named by their messages. -/
+  covers : List InvInst
+  /-- The messages of all covers, global and statements, in source order. -/
+  coverNames : List String
+  /-- A message identifies a cover (rumur identifies them by their position). -/
+  coverNames_nodup : coverNames.Nodup
 
 /-- The denotation of a program. Fails only if the program is ill-formed
 (or if constant declarations fail to evaluate). -/
@@ -145,13 +167,20 @@ def Program.denote (p : Program) (cfg : Config := {}) : Except Err TransitionSys
     throw (.static s!"function {f} has side effects (outside the supported fragment)")
   if let some f := assumeInProperty? p.procdecls p.rules then
     throw (.static s!"function {f} may run an assume in a property (outside the supported fragment)")
+  if let some why := coversUnsupported? p then
+    throw (.static s!"{why} (outside the supported fragment)")
   let ctx := { ctx with procs := ← procApprox ctx p.procdecls cfg.depth }
   let globals := (ctx.names.filterMap fun
     | (x, .var _ t) => some (x, t)
     | _ => none).reverse
   let rs ← Rule.denoteList init.size init p.rules ctx (pure ctx) []
-  return { globals, startstates := rs.startstates, rules := rs.rules, invariants := rs.invariants,
-           assumptions := rs.assumptions }
+  if h : p.covers.Nodup then
+    return { globals, startstates := rs.startstates, rules := rs.rules, invariants := rs.invariants,
+             assumptions := rs.assumptions, covers := rs.covers, coverNames := p.covers,
+             coverNames_nodup := h }
+  else
+    let m := (p.covers.find? fun m => p.covers.count m > 1).getD ""
+    throw (.static s!"two covers with the message {m.quote} (outside the supported fragment)")
 
 instance : Denotation Rule (Nat → Store → Ctx → ExprM Ctx → List (ID × Value) → Except Err Rules) :=
   ⟨fun r globals init => r.denote globals init⟩
@@ -191,11 +220,13 @@ def StartOk (st : StartInst) : Prop :=
   (∃ s, st.init = .ok s ∧ ∃ b, assumptionsHold s M.assumptions = .ok b) ∨
     st.init = .error .assumption
 
-/-- No error in a given state: invariants hold, guards evaluate, actions of
-enabled rules end normally (guards and actions may also end in a failed
-`assume`), and the assumptions evaluate in the states the rules lead to. -/
+/-- No error in a given state: invariants hold, global covers evaluate, guards
+evaluate, actions of enabled rules end normally (guards and actions may also
+end in a failed `assume`), and the assumptions evaluate in the states the rules
+lead to. -/
 def NoErrorAt (s : Store) : Prop :=
   (∀ i ∈ M.invariants, i.holds.run s = .ok true) ∧
+  (∀ c ∈ M.covers, ∃ b, c.holds.run s = .ok b) ∧
   (∀ r ∈ M.rules, ((∃ b, r.guard.run s = .ok b) ∨ r.guard.run s = .error .assumption) ∧
     (r.guard.run s = .ok true →
       (∃ s', r.action.run s = .ok ((), s')) ∨ r.action.run s = .error .assumption)) ∧
@@ -211,6 +242,29 @@ different from it. As in rumur, a rule counts even if its state is dropped by an
 assumption. -/
 def DeadlockFree : Prop :=
   ∀ s, M.Reachable s → ∃ s', M.Fires s s' ∧ s' ≠ s
+
+/-- A firing of rule `r` that hits the covers `ms` and leads to a state
+satisfying the assumptions. -/
+structure StepWith (r : RuleInst) (ms : List String) (s s' : Store) : Prop where
+  mem : r ∈ M.rules
+  enabled : r.guard.run s = .ok true
+  run : r.run.run s = .ok (ms, s')
+  assumed : assumptionsHold s' M.assumptions = .ok true
+
+/-- The cover with message `m` is hit. Startstates and steps whose state is
+dropped by an assumption do not count. -/
+inductive Hit (m : String) : Prop
+  /-- A reachable state satisfies the global cover. -/
+  | global {c s} : c ∈ M.covers → c.name = m → M.Reachable s → c.holds.run s = .ok true → Hit m
+  /-- A startstate runs the cover statement with a true condition. -/
+  | start {st ms s} : st ∈ M.startstates → st.start = .ok (ms, s) →
+      assumptionsHold s M.assumptions = .ok true → m ∈ ms → Hit m
+  /-- A step from a reachable state runs the cover statement with a true condition. -/
+  | step {r ms s s'} : M.Reachable s → M.StepWith r ms s s' → m ∈ ms → Hit m
+
+/-- Every cover is hit. -/
+def CoversHit : Prop :=
+  ∀ m ∈ M.coverNames, M.Hit m
 
 end TransitionSystem
 

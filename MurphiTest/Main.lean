@@ -92,11 +92,12 @@ def errOutcome : Err → Outcome
 
 def leanOutcome : CheckResult → Outcome
   | .ok n => .ok n
+  | .notHit m => .error s!"cover \"{m}\" not hit"
   | .incomplete n => .inconclusive s!"state bound reached after {n} states"
   | .error f _ =>
     match f with
     | .program e | .startstate _ e | .guard _ e | .action _ e | .invariant _ (some e)
-      | .assumption _ e => errOutcome e
+      | .assumption _ e | .cover _ e => errOutcome e
     -- rumur numbers unnamed invariants; the semantics does not.
     | .invariant "" none => .error "invariant failed"
     | .invariant name none => .error s!"invariant \"{name}\" failed"

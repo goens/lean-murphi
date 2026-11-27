@@ -5,7 +5,7 @@ namespace Murphi
 /-- The procedures and functions in scope never return an undefined value. -/
 def Ctx.ReturnsDefined (ctx : Ctx) : Prop :=
   ∀ f p, ctx.lookupProc? f = some p →
-    ∀ args s v s', (p.call args).run s = .ok (some v, s') → v ≠ .undef
+    ∀ args s v ms s', (p.call args).run s = .ok ((some v, ms), s') → v ≠ .undef
 
 theorem Value.readDefined_ne_undef {v w : Value} (h : v.readDefined = .ok w) : w ≠ .undef := by
   unfold Value.readDefined at h
@@ -44,7 +44,7 @@ theorem callFunction_ne_undef {ctx : Ctx} {f vs s v} (hctx : ctx.ReturnsDefined)
     cases hr : p.call (vs.map .val) s with
     | error e => simp [hr, Functor.map, Except.map] at hb
     | ok r =>
-      obtain ⟨o, s'⟩ := r
+      obtain ⟨⟨o, ms⟩, s'⟩ := r
       simp only [hr, Functor.map, Except.map, Except.ok.injEq] at hb
       subst hb
       cases o with
@@ -52,7 +52,7 @@ theorem callFunction_ne_undef {ctx : Ctx} {f vs s v} (hctx : ctx.ReturnsDefined)
       | some w =>
         simp [ReaderT.run, pure, ReaderT.pure, Except.pure] at h
         subst h
-        exact hctx f p hp _ _ _ _ hr
+        exact hctx f p hp _ _ _ _ _ hr
   · simp [throw, throwThe, MonadExceptOf.throw, ReaderT.run] at h
 
 /-- Expressions only read the store through designators, which check that the

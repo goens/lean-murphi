@@ -63,6 +63,7 @@ syntax "clear" designator : mur_statement
 syntax "error" str : mur_statement
 syntax "assert" mur_expr (str)? : mur_statement
 syntax "assume" (str)? mur_expr : mur_statement
+syntax "cover" (str)? mur_expr : mur_statement
 syntax "put" mur_expr : mur_statement
 syntax "put" str : mur_statement
 syntax "return" (mur_expr)? : mur_statement
@@ -77,6 +78,7 @@ syntax "rule" (paramstr)? (mur_expr "==>")? (decl_section* "begin")? (statements
 syntax "startstate" (str)? (decl_section* "begin")? (statements)? patternIgnore("end" <|> "endstartstate") : mur_rule
 syntax "invariant" (str)? mur_expr : mur_rule
 syntax "assume" (str)? mur_expr : mur_rule
+syntax "cover" (str)? mur_expr : mur_rule
 syntax "ruleset" sepBy1(quantifier,";") "do" sepBy(mur_rule,";",";",allowTrailingSep) patternIgnore("end" <|> "endruleset") : mur_rule -- TODO: see if we need to add (";")?
 syntax "alias" sepBy1(mur_alias,";",";",allowTrailingSep) "do" sepBy(mur_rule,";",";",allowTrailingSep) patternIgnore("end" <|> "endalias"): mur_rule
 syntax justparam : mur_expr
@@ -381,6 +383,9 @@ macro_rules
   | `(mur_rule| assume $[$s]? $e) => match s with
     | none => `([Rule.assumption none [murϕ_expr| $e]])
     | some str => `([Rule.assumption (some $str) [murϕ_expr| $e]])
+  | `(mur_rule| cover $[$s]? $e) => match s with
+    | none => `([Rule.cover none [murϕ_expr| $e]])
+    | some str => `([Rule.cover (some $str) [murϕ_expr| $e]])
   | `(mur_rule| startstate $[$name]? $[$[$ds]* begin]? $[$stmts]? end) => do
     let nameSyn ← match name with
       | none => `(none)
@@ -479,6 +484,8 @@ macro_rules
   `(Statement.assertstmt [murϕ_expr| $e] $strSyn)
   | `(mur_statement| assume $[$s]? $e) =>
   `(Statement.assume [murϕ_expr| $e] $(s.getD (Lean.quote "")))
+  | `(mur_statement| cover $[$s]? $e) =>
+  `(Statement.cover [murϕ_expr| $e] $(s.getD (Lean.quote "")))
   | `(mur_statement| switch $e $[case $[$vss],* : $[$sss];*]* $[else $[$opElses];*]? endswitch) => do
     let cases ← vss.zip sss |>.toList.mapM λ (vs, ss) => do
       `(($(← mapSyntaxArray vs λ v => `([murϕ_expr| $v])),

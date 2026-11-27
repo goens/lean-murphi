@@ -17,7 +17,9 @@ The monads describe what a construct may do with the store: expressions only
 read it (`ExprM`), declarations and procedure bodies change it (`StoreM`), and
 statements change it and may also end early with `return` (`StmtM`). Each lifts
 into the next, so an expression can be used directly where a statement is
-expected.
+expected. Statements also record the messages of the covers they run with a
+true condition, so that a transition is labelled with the covers it hits;
+procedures pass on those of their bodies.
 
 The definitions are structurally recursive on the syntax, so the denotation of
 a construct is built from the denotations of its parts. The context `Ctx` is
@@ -80,27 +82,33 @@ inductive Exit
 
 abbrev ExprM := ReaderT Store (Except Err)
 abbrev StoreM := StateT Store (Except Err)
-/-- `ExceptT` is outside `StateM`, so the store at a `return` is kept. -/
-abbrev StmtM := ExceptT Exit (StateM Store)
+/-- `ExceptT` is outside `StateT`, so the store at a `return` is kept. The inner
+state is the list of covers hit so far, in order. -/
+abbrev StmtM := ExceptT Exit (StateT Store (StateM (List String)))
 
 instance : MonadLift ExprM StoreM where
   monadLift m := do return ← m.run (← get)
 
 instance : MonadLift StoreM StmtM where
   monadLift m := do
-    match m.run (← get) with
+    match m.run (← getThe Store) with
     | .ok (a, s) => set s; pure a
     | .error e => throw (Exit.err e)
 
-def StmtM.exec (m : StmtM Unit) (s : Store) : Except Exit Unit × Store :=
-  (m.run.run s).run
+/-- Record that covers were hit. -/
+def hit (ms : List String) : StmtM Unit := modifyThe (List String) (· ++ ms)
+
+/-- The result, the final store and the covers hit. -/
+def StmtM.exec (m : StmtM Unit) (s : Store) : Except Exit Unit × Store × List String :=
+  let ((r, s), ms) := (m.run.run s).run []
+  (r, s, ms)
 
 /-- Denotations of procedures and functions. -/
 structure ProcSem where
   /-- `true` for each `var` parameter. -/
   varParams : List Bool
-  /-- Functions return a value, procedures `none`. -/
-  call : List Arg → StoreM (Option Value)
+  /-- Functions return a value, procedures `none`; with the covers hit. -/
+  call : List Arg → StoreM (Option Value × List String)
 
 instance : Inhabited ProcSem := ⟨⟨[], fun _ => throw .outOfFuel⟩⟩
 
@@ -224,8 +232,8 @@ def callFunction (ctx : Ctx) (f : ID) (vs : List Value) : ExprM Value := do
   match ctx.lookupProc? f with
   | some p =>
     match ← (p.call (vs.map .val)).run' (← read) with
-    | some v => pure v
-    | none => throw (.static s!"procedure {f} used as a function")
+    | (some v, _) => pure v
+    | (none, _) => throw (.static s!"procedure {f} used as a function")
   | none => throw (.static s!"unknown function {f}")
 
 /-- The location a variable or alias name refers to; `none` for read-only
@@ -406,7 +414,7 @@ def bindAliases : List Alias → Ctx → ExprM Ctx
 def writeLoc (l : Loc) (v : Value) : StoreM Unit := do
   set (← (← get).write l v)
 
-def callProcedure (ctx : Ctx) (p : ID) (args : List Expr) : StoreM Unit := do
+def callProcedure (ctx : Ctx) (p : ID) (args : List Expr) : StoreM (List String) := do
   let some ps := ctx.lookupProc? p | throw (.static s!"unknown procedure {p}")
   unless ps.varParams.length == args.length do
     throw (.static s!"procedure {p}: wrong number of arguments")
@@ -414,7 +422,7 @@ def callProcedure (ctx : Ctx) (p : ID) (args : List Expr) : StoreM Unit := do
     | (true, .designator d) => do let (l, t) ← locate d ctx; pure (Arg.ref l t)
     | (true, _) => throw (.static s!"procedure {p}: var parameter needs a designator")
     | (false, e) => do return .val (← e.denote ctx)
-  discard (ps.call actuals)
+  return (← ps.call actuals).2
 
 /-- `while`, unrolled at most `n` times. Rumur does not bound loops, so running
 out is a failure of the approximation, not an error in the model. -/
@@ -446,7 +454,7 @@ def Statement.denote : Statement → Ctx → StmtM Unit
     whileLoop (evalCond c ctx) (Statement.denoteList body ctx) ctx.cfg.loopFuel
   | .aliasstmt as body, ctx => do
     Statement.denoteList body (← bindAliases as ctx)
-  | .proccall p args, ctx => callProcedure ctx p args
+  | .proccall p args, ctx => do hit (← callProcedure ctx p args)
   | .clearstmt d, ctx => do
     let (l, t) ← locate d ctx
     writeLoc l t.clearValue
@@ -458,6 +466,8 @@ def Statement.denote : Statement → Ctx → StmtM Unit
     unless ← evalCond e ctx do throw (.err (.runtime (.assertion msg)))
   | .assume e _, ctx => do
     unless ← evalCond e ctx do throw (.err .assumption)
+  | .cover e m, ctx => do
+    if ← evalCond e ctx then hit [m]
   | .putstmtexp (.designator d), ctx => do
     -- As in rumur, a designator is printed without reading it, so it may be undefined.
     if (← locate? d ctx).isNone then discard <| (Expr.designator d).denote ctx
@@ -512,11 +522,11 @@ def mkProcSem (ctx : Ctx) (formals : List (ID × Bool × Ty)) (retTy : Option Ty
     let base := (← get).size
     let ctx ← bindFormals formals args ctx
     let ctx ← declare decls ctx
-    let (r, s) := (Statement.denoteList body ctx).exec (← get)
+    let (r, s, ms) := (Statement.denoteList body ctx).exec (← get)
     set (s.shrink base)
     match r, retTy with
-    | .ok (), none | .error (.ret none), none => pure none
-    | .error (.ret (some v)), some t => do t.check v; pure (some v)
+    | .ok (), none | .error (.ret none), none => pure (none, ms)
+    | .error (.ret (some v)), some t => do t.check v; pure (some v, ms)
     | .ok (), some _ => throw (.runtime .missingReturn)
     | .error (.ret _), _ => throw (.static "return value does not match declaration")
     | .error (.err e), _ => throw e

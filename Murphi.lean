@@ -5,7 +5,9 @@ import Murphi.Syntax.Pretty
 import Murphi.Syntax.Typeclasses
 import Murphi.Semantics.Domain
 import Murphi.Semantics.Purity
+import Murphi.Semantics.Runs
 import Murphi.Semantics.Assumptions
+import Murphi.Semantics.Covers
 import Murphi.Semantics.Core
 import Murphi.Semantics.Program
 import Murphi.Semantics.Lemmas

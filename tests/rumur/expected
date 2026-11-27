@@ -26,6 +26,18 @@ clear                   ok 1
 compare-undefined       error read of undefined value
 counter                 ok 4
 counter-overflow        error out-of-range value
+cover-assume            ok 1
+  lean reject -- cover statements with assumptions are outside the fragment
+cover-assume-global     ok 2
+  lean reject -- cover statements with assumptions are outside the fragment
+cover-duplicate         error cover "x" not hit
+  lean reject -- covers with the same message are outside the fragment
+cover-function          ok 1
+  lean reject -- cover statements in functions are outside the fragment
+cover-order             error cover "x was 2" not hit
+cover-procedure         ok 4
+cover-ruleset           ok 1
+cover-undefined         error read of undefined value
 for-default-step-down   ok 1
 for-step-wrong-direction error infinite loop due to step being in the wrong direction
 function-writes-global  ok 2
