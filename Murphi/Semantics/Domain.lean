@@ -49,17 +49,16 @@ inductive Ty
 /-- Ways in which evaluation can fail. -/
 inductive Err
   /-- A Murphi runtime error: failed assertion, `error` statement, out-of-range
-  assignment or index, use of an undefined value, division by zero, or a while
-  loop running past the iteration bound. Murphi reports these as errors in the
-  model. -/
+  assignment or index, read of an undefined value, or division by zero. Murphi
+  reports these as errors in the model. -/
   | runtime : String → Err
   /-- The program is ill-formed (unbound name, type mismatch, ...) or uses a
   construct outside the supported fragment. Murphi would reject such a program
   at compile time; for well-formed programs this never happens. -/
   | static : String → Err
-  /-- The recursion-depth approximation was exhausted (see
-  `Config.depth`). This is not an error of the model, only of the chosen
-  approximation. -/
+  /-- A bound of the approximation was exhausted: call depth or `while` loop
+  iterations (see `Config`). This is not an error of the model, only of the
+  chosen approximation. -/
   | outOfFuel
   deriving Repr, DecidableEq, Inhabited
 
@@ -268,7 +267,7 @@ end
 def Err.toString : Err → String
   | .runtime msg => s!"runtime error: {msg}"
   | .static msg => s!"static error: {msg}"
-  | .outOfFuel => "out of fuel (recursion depth exceeded)"
+  | .outOfFuel => "out of fuel (call depth or loop iterations exceeded)"
 
 instance : ToString Err := ⟨Err.toString⟩
 
