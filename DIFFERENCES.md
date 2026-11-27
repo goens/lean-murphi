@@ -18,13 +18,12 @@ This file documents differences in the supported fragment for both cases.
 - Unsupported features:
   - From Murphi: empty statement lists (`if c then end`), a negation as the
     operand of a comparison (`x = !y`), and functions with side effects.
-- There is no symmetry reduction for scalarsets, so the number of states is the
-  one rumur reports with `--symmetry-reduction off`.
   - From rumur's extensions: `cover`, `liveness`, bitwise operators and shifts,
-    octal literals, `undefined` as an expression, unicode operators, smart
-    quotes, escapes in strings, several names in one constant or type
-    declaration, messages before the expression in `assert` and after it in
-    `invariant` and `assume`, and trailing commas in enums.
+    octal literals (rejected, as are Lean's `0b` and `0o`), `undefined` as
+    an expression, unicode operators, smart quotes, escapes in strings, several
+    names in one constant or type declaration, messages before the expression
+    in `assert` and after it in `invariant` and `assume`, and trailing commas
+    in enums.
 
 ## The EDSL (`[murϕ| …]` in Lean)
 
@@ -32,6 +31,18 @@ Everything for imported files, and additionally:
 
 - C-style comments are not comments; use `--` or `/- … -/`.
 - Keywords, `true` and `false` must be in lowercase.
+
+## Checking
+
+- There is no symmetry reduction for scalarsets, so the number of states is the
+  one rumur reports with `--symmetry-reduction off`.
+- rumur's default `--value-type auto` is not modelled: it picks the narrowest
+  integer type that holds every number in the model, while the semantics uses
+  `Config.valueType`, `int32` by default. To agree with the semantics, rumur
+  must be run with the matching `--value-type`, e.g. `int32_t`.
+- An `assume` reached while evaluating an invariant or a top-level assumption
+  (in a function it calls) makes rumur drop the state, while the semantics
+  would report an error. Such programs are rejected.
 
 ## Reported errors
 
@@ -41,7 +52,3 @@ The test driver compares errors by their kind, without the names rumur reports:
   does not.
 - An `assert` without a message: rumur reports it by the text of its
   expression, the semantics has no message.
-
-An `assume` statement reached while evaluating an invariant (in a function it
-calls) makes rumur drop the state silently; the semantics reports the invariant
-as failing to evaluate.

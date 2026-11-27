@@ -106,16 +106,18 @@ instance : Inhabited ProcSem := ⟨⟨[], fun _ => throw .outOfFuel⟩⟩
 
 /-- Rumur's C types for scalar values (`--value-type`). Rumur uses the `_fast`
 variants, whose widths are those of LP64 Linux here: 8 bits for the 8-bit types,
-64 bits for the others. -/
+64 bits for the others. `int64_t` and `uint64_t` are left out: rumur rejects
+them, as it needs a spare value for undefined, and they would behave like the
+32-bit types anyway. -/
 inductive ValueType
-  | uint8 | int8 | uint16 | int16 | uint32 | int32 | uint64 | int64
+  | uint8 | int8 | uint16 | int16 | uint32 | int32
   deriving Repr, DecidableEq, Inhabited
 
 def ValueType.bounds : ValueType → Int × Int
   | .uint8 => (0, 2 ^ 8 - 1)
   | .int8 => (-2 ^ 7, 2 ^ 7 - 1)
-  | .uint16 | .uint32 | .uint64 => (0, 2 ^ 64 - 1)
-  | .int16 | .int32 | .int64 => (-2 ^ 63, 2 ^ 63 - 1)
+  | .uint16 | .uint32 => (0, 2 ^ 64 - 1)
+  | .int16 | .int32 => (-2 ^ 63, 2 ^ 63 - 1)
 
 def ValueType.fits (vt : ValueType) (n : Int) : Bool :=
   vt.bounds.1 ≤ n && n ≤ vt.bounds.2
@@ -128,7 +130,7 @@ structure Config where
   /-- Maximal depth of procedure and function calls. -/
   depth : Nat := 256
   /-- Rumur's `--value-type`. Its default, `auto`, is not mirrored yet. -/
-  valueType : ValueType := .int64
+  valueType : ValueType := .int32
   deriving Inhabited
 
 /-- Static environment: the bindings, types and procedures in scope, and the

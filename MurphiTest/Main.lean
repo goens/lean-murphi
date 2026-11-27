@@ -232,7 +232,6 @@ def valueType? : String → Option ValueType
   | "uint8_t" => some .uint8 | "int8_t" => some .int8
   | "uint16_t" => some .uint16 | "int16_t" => some .int16
   | "uint32_t" => some .uint32 | "int32_t" => some .int32
-  | "uint64_t" => some .uint64 | "int64_t" => some .int64
   | _ => none
 
 /-- The settings for rumur's flags, or why they are not supported. -/

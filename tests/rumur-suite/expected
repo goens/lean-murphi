@@ -242,9 +242,9 @@ no-cex-bug2             ok 10
 non-boolean-condition   reject
 non-const-parameters    ok 2
 octal-literal           reject
-  lean ok 2 -- unimplemented (octal literals)
+  lean skip -- unimplemented (octal literals)
 octal-literal2          error out-of-range value
-  lean ok 2 -- unimplemented (octal literals)
+  lean skip -- unimplemented (octal literals)
 only-booleans           ok 2
 only-enum               ok 2
 only-range-and-array    ok 2
@@ -445,7 +445,7 @@ two-enums               ok 2
 type-shadowing          ok 2
 type-shadowing2         ok 2
 uint64-model            ok 2
-  lean reject -- --value-type auto is not mirrored: a literal beyond int64 does not fit
+  lean reject -- --value-type auto is not mirrored: a literal beyond int32 (64 bits) does not fit
 uint64-model2           reject
 undefine-aggregate      ok 3
 undefined-assign        ok 2

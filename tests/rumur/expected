@@ -1,4 +1,6 @@
 alias-reference         ok 6
+assume-in-invariant     ok 2
+  lean reject -- an assume reached from an invariant is outside the fragment
 assume-property-no-deadlock ok 1
 assume-property-undefined error read of undefined value
 assume-startstate       ok 1
@@ -30,7 +32,8 @@ function-writes-global  ok 2
   lean reject -- functions with side effects are outside the fragment
 int-auto-int8-no-underflow ok 1
 int-auto-uint8-underflow error integer overflow in subtraction
-  lean error deadlock -- --value-type auto is not mirrored: no overflow in int64
+  lean error deadlock -- --value-type auto is not mirrored: no overflow in int32 (64 bits)
+int-int32-no-underflow  error deadlock
 int-int8-add-overflow   error integer overflow in addition
 int-int8-const-decl-wraps ok 1
   lean error integer overflow in addition -- constant declarations are checked for overflow

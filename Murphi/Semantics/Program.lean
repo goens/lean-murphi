@@ -1,4 +1,5 @@
 import Murphi.Semantics.Core
+import Murphi.Semantics.Assumptions
 
 /-!
 # Semantics of Murphi programs
@@ -142,6 +143,8 @@ def Program.denote (p : Program) (cfg : Config := {}) : Except Err TransitionSys
   let (ctx, init) ← (declare p.decls ctx).run #[]
   if let f :: _ := impureFunctions p.procdecls then
     throw (.static s!"function {f} has side effects (outside the supported fragment)")
+  if let some f := assumeInProperty? p.procdecls p.rules then
+    throw (.static s!"function {f} may run an assume in a property (outside the supported fragment)")
   let ctx := { ctx with procs := ← procApprox ctx p.procdecls cfg.depth }
   let globals := (ctx.names.filterMap fun
     | (x, .var _ t) => some (x, t)

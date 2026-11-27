@@ -423,7 +423,13 @@ macro_rules
   | `(mur_expr| exists $q do $e endexists) => `(Murphi.Expr.existential [murϕ_quantifier| $q] [murϕ_expr| $e])
   | `(mur_expr| ($e:mur_expr)) => `([murϕ_expr| $e])
   | `(mur_expr| $x:designator ) => `(Murphi.Expr.designator [murϕ_designator| $x])
-  | `(mur_expr| $x:num ) => `(Murphi.Expr.integerConst $x)
+  | `(mur_expr| $x:num ) => do
+    -- Only decimal and hexadecimal literals read as in rumur: it reads a
+    -- leading zero as octal, and rejects Lean's `0b` and `0o`.
+    let text := (x.raw.isLit? numLitKind).getD ""
+    if text.startsWith "0" && text.length > 1 && !text.startsWith "0x" then
+      Macro.throwErrorAt x s!"the literal {text} is not supported: rumur reads it differently"
+    `(Murphi.Expr.integerConst $x)
   | `(mur_expr| $x:paramident($es:mur_expr,*) ) => do
     let args <- mapSyntaxArray es.getElems λ e => `([murϕ_expr|$e])
     `(Murphi.Expr.call $(← expandParamIdent x) $args)

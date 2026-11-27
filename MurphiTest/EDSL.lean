@@ -142,3 +142,7 @@ example : [murϕ_statement| for i : t do x := i; endfor] = [murϕ_statement| for
 -- `--` would start a comment.
 #guard toString [murϕ_expr| - -x] == "-(-x)"
 #guard toString (Expr.integerConst (-1)) == toString [murϕ_expr| -1]
+
+/-- error: the literal 010 is not supported: rumur reads it differently -/
+#guard_msgs in
+#check [murϕ_expr| 010]
