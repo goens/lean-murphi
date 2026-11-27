@@ -16,10 +16,15 @@ private partial def setInfo (info : SourceInfo) : Syntax → Syntax
 private def relativePath (path : String) : CommandElabM System.FilePath := do
   return (System.FilePath.mk (← getFileName)).parent.getD "." / path
 
-private def parseMurphiFile (file : System.FilePath) : CommandElabM (TSyntax `program) := do
+private def parseMurphiFile? (file : System.FilePath) :
+    CommandElabM (Except String (TSyntax `program)) := do
   let contents ← IO.FS.readFile file
-  let stx ← ofExcept <| Parser.runParserCategory (← getEnv) `program contents file.toString
-  return ⟨setInfo (.fromRef (← getRef)) stx⟩
+  let info := SourceInfo.fromRef (← getRef)
+  return (Parser.runParserCategory (← getEnv) `program contents file.toString).map
+    fun stx => ⟨setInfo info stx⟩
+
+private def parseMurphiFile (file : System.FilePath) : CommandElabM (TSyntax `program) := do
+  ofExcept (← parseMurphiFile? file)
 
 /-- `murphi_file p "file.m"` defines `p : Program` as the Murphi program in
 `file.m`, parsed with the EDSL. The path is relative to the current file, as
@@ -36,11 +41,12 @@ syntax (name := murphiFile) "murphi_file " ident str : command
 structure MurphiFile where
   /-- The path of the file, relative to the working directory of the build. -/
   path : String
-  program : Program
+  /-- The program, or the parse error. -/
+  program : Except String Program
 
 /-- `murphi_dir ps "dir"` defines `ps : List MurphiFile` from the `.m` files in
 `dir`, sorted by name. The path is relative to the current file, as for
-`include_str`. -/
+`include_str`. A file that does not parse is recorded with its error. -/
 syntax (name := murphiDir) "murphi_dir " ident str : command
 
 @[command_elab murphiDir] def elabMurphiDir : CommandElab
@@ -49,7 +55,22 @@ syntax (name := murphiDir) "murphi_dir " ident str : command
     let files := (← dir.readDir).filter (·.path.extension == some "m") |>.map (·.path)
     let files := files.qsort (·.toString < ·.toString)
     let entries ← files.mapM fun file => do
-      `({ path := $(quote file.toString), program := [murϕ_program| $(← parseMurphiFile file)] })
+      let program ← match ← parseMurphiFile? file with
+        | .ok stx => do
+          let term ← `([murϕ_program| $stx])
+          -- Some syntax parses without having a translation; that is recorded
+          -- as an error instead of failing the whole command.
+          let elab? ← liftTermElabM <| Term.withoutErrToSorry do
+            try
+              discard <| Term.elabTermEnsuringType term (mkConst ``Program)
+              Term.synthesizeSyntheticMVarsNoPostponing
+              return none
+            catch e => return some (← e.toMessageData.toString)
+          match elab? with
+          | none => `(.ok $term)
+          | some e => `(.error $(quote e))
+        | .error e => `(.error $(quote e))
+      `({ path := $(quote file.toString), program := $program })
     elabCommand (← `(def $name : List MurphiFile := [$entries,*]))
   | _ => throwUnsupportedSyntax
 

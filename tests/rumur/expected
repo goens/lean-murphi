@@ -1,0 +1,60 @@
+alias-reference         ok 6
+builtin-redeclare-boolean reject
+  lean error deadlock -- no well-formedness pass yet: the redeclaration is accepted
+builtin-redeclare-true  reject
+  lean error deadlock -- no well-formedness pass yet: the redeclaration is accepted
+builtin-shadow-true     ok 1
+check-array-index-mismatch reject
+check-bool-to-range     reject
+check-copy-undefined    error read of undefined value
+check-copy-undefined-array ok 1
+check-copy-undefined-record ok 1
+check-enum-mismatch     reject
+check-range-above       error out-of-range value
+check-range-below       error out-of-range value
+check-range-bounds      ok 1
+check-range-element     error out-of-range value
+check-record-field-mismatch reject
+check-record-to-scalar  reject
+clear                   ok 1
+compare-undefined       error read of undefined value
+counter                 ok 4
+counter-overflow        error out-of-range value
+function-writes-global  ok 2
+  lean reject -- functions with side effects are outside the fragment
+int-auto-int8-no-underflow ok 1
+int-auto-uint8-underflow error integer overflow in subtraction
+  lean error deadlock -- --value-type auto is not mirrored: no overflow in int64
+int-int8-add-overflow   error integer overflow in addition
+int-int8-const-decl-wraps ok 1
+  lean error integer overflow in addition -- constant declarations are checked for overflow
+int-int8-const-expr-overflow error integer overflow in addition
+int-int8-div-overflow   error integer overflow in division
+int-int8-literal-in-expr error integer overflow in subtraction
+  lean reject -- a literal that does not fit is a static error
+int-int8-literal-wraps  error out-of-range value
+  lean reject -- a literal that does not fit is a static error
+int-int8-mod-min        ok 2
+int-int8-neg-literal-parens ok 1
+int-int8-neg-overflow   error integer overflow in negation
+mutex                   ok 8
+mutex-broken            error invariant "mutex" failed
+purity-alias            ok 1
+  lean reject -- functions with side effects are outside the fragment
+purity-calls            ok 1
+  lean reject -- functions with side effects are outside the fragment
+purity-var              ok 1
+  lean reject -- functions with side effects are outside the fragment
+purity-writes           ok 1
+  lean reject -- functions with side effects are outside the fragment
+recursion               ok 1
+return-bare-in-function reject
+return-bare-in-rule     ok 2
+return-value-in-procedure reject
+  lean error deadlock -- no well-formedness pass yet: the return is never executed
+return-value-in-rule    reject
+selectors               ok 2
+undefine-dedup          ok 3
+undefined-read          error read of undefined value
+value-semantics         ok 2
+while-loop              ok 1

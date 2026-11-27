@@ -4,11 +4,20 @@ denotational semantics aligned with [rumur](https://github.com/Smattr/rumur).
 
 ## Testing
 
-The models in `tests/rumur` are checked in two ways:
+The models in `tests/rumur`, and a copy of rumur's own test suite in
+`tests/rumur-suite`, are checked in two ways:
 
-* `tests/rumur/run.sh` checks rumur against the expectations in their headers.
-* `lake test` compares the Lean semantics with rumur on each of them
-  (differential testing), and builds the Lean tests in `MurphiTest`.
+* `tests/rumur/run.sh` checks rumur against the expectations in the headers of
+  the models in `tests/rumur`.
+* `lake test` runs all models through rumur and through the Lean semantics
+  (differential testing), and builds the Lean tests in `MurphiTest`. Both must
+  give the outcomes in the file `expected` of each directory: rumur's outcome,
+  followed by an indented `lean` line with a reason where the semantics differs
+  or cannot read the model yet. `lake test -- --update` rewrites rumur's outcomes
+  from an actual run.
+
+The copy of rumur's suite is of rumur commit `903a90cc` (the `.m` files of
+`rumur/tests`, unchanged).
 
 Both need a rumur executable, given by `RUMUR`, and a C compiler, given by `CC`
 (default `cc`). By default they use a local copy of rumur built in `rumur/build`,

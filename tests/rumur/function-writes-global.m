@@ -1,5 +1,4 @@
 -- rumur_flags: ['--deadlock-detection', 'off']
--- lean_expect: reject (functions with side effects are outside the fragment)
 -- checker_output: re.compile(r'\b2 states\b')
 
 -- A function without var parameters can write a global variable, and the write

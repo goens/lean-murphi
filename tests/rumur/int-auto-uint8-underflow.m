@@ -1,5 +1,4 @@
 -- checker_exit_code: 1
--- lean_expect: error (--value-type auto is not mirrored: no overflow in int64)
 -- checker_output: re.compile(r'integer overflow in subtraction')
 
 -- With the default `--value-type auto`, rumur picks the narrowest type holding

@@ -1,5 +1,4 @@
 -- rumur_flags: ['--deadlock-detection', 'off']
--- lean_expect: reject (functions with side effects are outside the fragment)
 -- rumur_impure: ['unused_var_param', 'written_var_param', 'global_var_arg', 'local_var_arg']
 
 -- Any var parameter makes a function impure, whether it is written or not.

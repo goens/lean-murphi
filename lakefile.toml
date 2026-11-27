@@ -10,11 +10,16 @@ name = "rumurTests"
 path = "tests/rumur"
 text = true
 
+[[input_dir]]
+name = "rumurSuite"
+path = "tests/rumur-suite"
+text = true
+
 # The Lean tests, built by the test driver. They read the models in
-# tests/rumur, so they are rebuilt when these change.
+# tests/rumur and tests/rumur-suite, so they are rebuilt when these change.
 [[lean_lib]]
 name = "MurphiTest"
-needs = ["rumurTests"]
+needs = ["rumurTests", "rumurSuite"]
 
 [[lean_exe]]
 name = "murphiTest"

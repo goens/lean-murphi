@@ -1,5 +1,4 @@
 -- rumur_exit_code: 1
--- lean_expect: error (no well-formedness pass yet: the redeclaration is accepted)
 
 -- `boolean` is a keyword, so it cannot be declared, not even locally.
 
