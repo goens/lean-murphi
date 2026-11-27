@@ -53,7 +53,8 @@ syntax designator ":=" mur_expr : mur_statement
 syntax "if" mur_expr "then" statements
        ("elsif" mur_expr "then" statements)*
        ("else" sepBy(mur_statement,";",";",allowTrailingSep))? patternIgnore("endif" <|> "end") : mur_statement
-syntax "switch" mur_expr ("case" mur_expr,+ ":" mur_statement*)* ("else" mur_statement*)? ("end" <|> "endswitch") : mur_statement
+syntax "switch" mur_expr ("case" mur_expr,+ ":" sepBy(mur_statement,";",";",allowTrailingSep))*
+       ("else" sepBy(mur_statement,";",";",allowTrailingSep))? patternIgnore("end" <|> "endswitch") : mur_statement
 syntax "for" quantifier "do" sepBy(mur_statement,";","; ",allowTrailingSep) patternIgnore("end" <|> "endfor") : mur_statement
 syntax "while" mur_expr "do" sepBy(mur_statement,";",";",allowTrailingSep) patternIgnore("end" <|> "endwhile") : mur_statement
 syntax "alias" sepBy(mur_alias,";",";",allowTrailingSep) "do" statements patternIgnore("end" <|> "endalias") : mur_statement
@@ -61,7 +62,8 @@ syntax paramident "(" mur_expr,* ")" : mur_statement
 syntax "clear" designator : mur_statement
 syntax "error" str : mur_statement
 syntax "assert" mur_expr (str)? : mur_statement
-syntax "put" (mur_expr <|> str) : mur_statement
+syntax "put" mur_expr : mur_statement
+syntax "put" str : mur_statement
 syntax "return" (mur_expr)? : mur_statement
 syntax "undefine" ident : mur_statement
 syntax justparam : statements
@@ -74,7 +76,7 @@ syntax "rule" (paramstr)? (mur_expr "==>")? (decl_section* "begin")? (statements
 syntax "startstate" (str)? (decl_section* "begin")? (statements)? patternIgnore("end" <|> "endstartstate") : mur_rule
 syntax "invariant" (str)? mur_expr : mur_rule
 syntax "ruleset" sepBy1(quantifier,";") "do" sepBy(mur_rule,";",";",allowTrailingSep) patternIgnore("end" <|> "endruleset") : mur_rule -- TODO: see if we need to add (";")?
-syntax "alias" sepBy1(mur_alias,";") "do" sepBy(mur_rule,";") patternIgnore("end" <|> "endalias"): mur_rule
+syntax "alias" sepBy1(mur_alias,";",";",allowTrailingSep) "do" sepBy(mur_rule,";",";",allowTrailingSep) patternIgnore("end" <|> "endalias"): mur_rule
 syntax justparam : mur_expr
 syntax "(" mur_expr ")" : mur_expr
 syntax designator : mur_expr
@@ -377,6 +379,9 @@ macro_rules
       | none => `(none)
       | some str => `(some $str)
     `([Rule.startstate $nameSyn $(← expandLocalDecls ds) $(← expandOptStatements stmts)])
+  | `(mur_rule| alias $[$aliases];* do $[$rules];* endalias) => do
+    let aliasesSyn ← mapSyntaxArray aliases λ a => `([murϕ_alias| $a])
+    `([Rule.aliasrule $aliasesSyn $(← foldlSyntaxArrayJoin rules λ r => `([murϕ_rule| $r]))])
   | `(mur_rule| $p:justparam) => do `($(← expandJustParam p))
 
 macro_rules
@@ -459,6 +464,14 @@ macro_rules
     | some strSyn => strSyn
     | none => Lean.quote ""
   `(Statement.assertstmt [murϕ_expr| $e] $strSyn)
+  | `(mur_statement| switch $e $[case $[$vss],* : $[$sss];*]* $[else $[$opElses];*]? endswitch) => do
+    let cases ← vss.zip sss |>.toList.mapM λ (vs, ss) => do
+      `(($(← mapSyntaxArray vs λ v => `([murϕ_expr| $v])),
+         $(← mapSyntaxArray ss λ s => `([murϕ_statement| $s]))))
+    let elsesSyntax ← mapSyntaxArray (opElses.getD #[]) λ s => `([murϕ_statement| $s])
+    `(Statement.switchstmt [murϕ_expr| $e] $(Lean.quote cases) $elsesSyntax)
+  | `(mur_statement| put $e:mur_expr) => `(Statement.putstmtexp [murϕ_expr| $e])
+  | `(mur_statement| put $s:str) => `(Statement.putstmtstr $s)
   | `(mur_statement| error $msg) => `(Statement.errorstmt $msg)
   | `(mur_statement| return $[$exp]?) => match exp with | none => `(Statement.returnstmt none) | some e => `(Statement.returnstmt (some [murϕ_expr| $e]))
   | `(mur_statement| undefine $id ) => `(Statement.undefine $(quote id.getId.toString))

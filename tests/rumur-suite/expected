@@ -2,13 +2,10 @@
   lean skip -- unimplemented (scalarset)
 alias-and-field         ok 2
 alias-in-bound          ok 3
-  lean skip -- unimplemented (; after the last rule of an alias rule)
 alias-in-bound2         ok 2
 alias-literal           ok 2
 alias-of-alias-rule     ok 2
-  lean skip -- unimplemented (; after the last alias of an alias rule)
 alias-of-alias-rule2    ok 2
-  lean skip -- unimplemented (; after the last rule of an alias rule)
 alias-of-alias-stmt     ok 2
 amp-amp-and             ok 2
   lean skip -- unimplemented (optional semicolons)
@@ -49,7 +46,6 @@ bad-invariant-number    error invariant failed
   lean skip -- unimplemented (optional semicolons)
 bad-lvalue              reject
 basic-aliasrule         ok 2
-  lean skip -- unimplemented (; after the last rule of an alias rule)
 basic-const             ok 2
 basic-invariant         ok 1
 basic-ruleset           ok 2
@@ -98,7 +94,6 @@ compare-array           ok 2
 compare-record          ok 2
   lean skip -- unimplemented (empty statement lists)
 const-enum              ok 3
-  lean skip -- unimplemented (switch)
 const-folding           ok 2
   lean skip -- unimplemented (optional semicolons)
 const-folding2          ok 2
@@ -152,7 +147,6 @@ escaping-expressions    error index out of range
 for-step-0              reject
   lean error infinite loop due to step being 0 -- no well-formedness pass yet: a constant step of 0 is an error only when the loop runs
 for-step-0-dynamic      error infinite loop due to step being 0
-  lean skip -- unimplemented (put)
 for-step-1              reject
   lean error infinite loop due to step being in the wrong direction -- no well-formedness pass yet: a constant step going the wrong way is an error only when the loop runs
 for-step-neg            ok 2
@@ -270,15 +264,10 @@ pipe-with-typedef       ok 2
   lean reject -- unimplemented (bitwise operators)
 procedure-call-in-expr  reject
 put-stmt                ok 2
-  lean skip -- unimplemented (put)
 put-stmt2               ok 11
-  lean skip -- unimplemented (put)
 put-stmt3               ok 2
-  lean skip -- unimplemented (put)
 put-stmt4               ok 2
-  lean skip -- unimplemented (put)
 put-string-injection    ok 2
-  lean skip -- unimplemented (put)
 quantifier-signed-range ok 3
 range-and               ok 2
   lean reject -- unimplemented (bitwise operators)
@@ -454,13 +443,10 @@ string-escape3          ok 2
 string-injection        ok 1
   lean skip -- unimplemented (optional semicolons)
 switch-nested           ok 11
-  lean skip -- unimplemented (switch)
 switch-stmt1            ok 4
-  lean skip -- unimplemented (switch)
 switch-stmt2            ok 2
-  lean skip -- unimplemented (switch)
 switch-stmt3            reject
-  lean skip -- unimplemented (switch)
+  lean error deadlock -- no well-formedness pass yet: a switch on a record is accepted
 ternary-operator        ok 2
 trivial-function        ok 2
 two-enums               ok 2

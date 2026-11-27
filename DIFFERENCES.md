@@ -16,8 +16,7 @@ This file documents differences in the supported fragment for both cases.
   those before the rules. Rumur allows them in any order, and functions in
   rulesets.
 - Unsupported features:
-  - From Murphi: `scalarset`, `put`, `switch`, alias rules
-    (`alias … do <rules> end`), empty statement lists (`if c then end`), a
+  - From Murphi: `scalarset`, empty statement lists (`if c then end`), a
     negation as the operand of a comparison (`x = !y`), and functions with side
     effects.
   - From rumur's extensions: `cover`, `liveness`, `assume`, bitwise operators
