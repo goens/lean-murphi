@@ -21,7 +21,9 @@ state-reorder           skip -- only meaningful in rumur's debug mode
 The first line of a model is rumur's outcome, read from the output of the
 generated checker. An indented `lean` line follows where the semantics is
 expected to differ, with the reason, or `lean skip` where it cannot read the
-model. Without one, the semantics must agree with rumur.
+model. Without one, the semantics must agree with rumur. A `lean` line that no
+longer applies, because the semantics agrees with rumur or can read a model it
+skips, is a failure too.
 
 `lake test -- --update` rewrites the rumur lines from the actual outcomes and
 keeps the `lean` lines. Other arguments restrict the run to the models whose
@@ -300,6 +302,8 @@ def runTest (tools : Tools) (f : MurphiFile) (expect : Option Expect) : IO Resul
   let .ok want := e.rumur | unreachable!
   if got != want then
     return { status := .fail s!"rumur: {got.toString}; expected {want.toString}", rumur := got }
+  if let (some (.skip reason), .ok _) := (e.lean, f.program) then
+    return { status := .fail s!"a lean line skips it ({reason}), but the model can be read", rumur := got }
   match settings {} flags with
   | .error why => return { status := .skip why, rumur := got }
   | .ok st => return { status := checkLean f st got e.lean, rumur := got }
