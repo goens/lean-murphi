@@ -123,7 +123,7 @@ syntax (name := typedeclp) justparam : type_decl
 syntax justparam : decl
 syntax justparam : proc_decl
 syntax justparam : mur_rule
-syntax (const_decls)? (type_decls)? (var_decls)? sepBy(proc_decl,";",";",allowTrailingSep) sepBy(mur_rule,";",";",allowTrailingSep) : program
+syntax decl_section* sepBy(proc_decl,";",";",allowTrailingSep) sepBy(mur_rule,";",";",allowTrailingSep) : program
 
 syntax "[murϕ|" proc_decl "]" : term
 syntax "[murϕ|" designator "]" : term
@@ -493,13 +493,9 @@ macro_rules
   | `(mur_alias|  $pi:paramident : $expr ) => do `(Alias.mk $(← expandParamIdent pi) [murϕ_expr| $expr])
 
 macro_rules
-  | `(program|  $[$cdecls:const_decls]? $[$tdecls:type_decls]? $[$vdecls:var_decls]? $[$procdecls];* $[$rules];*) => do
+  | `(program| $[$sections:decl_section]* $[$procdecls];* $[$rules];*) => do
     let procdeclsSyn ← foldlSyntaxArrayJoin procdecls λ d => `([murϕ_proc_decl| $d])
     let rulesSyn ← foldlSyntaxArrayJoin rules λ r => `([murϕ_rule| $r])
-    let cdeclsSyn ← match cdecls with | none => `([]) | some ds => `([murϕ_const_decls| $ds])
-    let tdeclsSyn ← match tdecls with | none => `([]) | some ds => `([murϕ_type_decls| $ds])
-    let vdeclsSyn ← match vdecls with | none => `([]) | some ds => `([murϕ_var_decls| $ds])
-    `({ vardecls := $vdeclsSyn, typedecls := $tdeclsSyn, constdecls := $cdeclsSyn,
-        procdecls := $procdeclsSyn, rules := $rulesSyn : Program})
+    `({ decls := $(← expandLocalDecls (some sections)), procdecls := $procdeclsSyn, rules := $rulesSyn : Program})
 
 end Murphi

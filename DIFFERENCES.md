@@ -12,11 +12,14 @@ This file documents differences in the supported fragment for both cases.
   `?`, unicode letters and `«…»`, and they may start with `_`. Lean's keywords
   (`fun`, `let`, `at`, `by`, …) cannot be used as identifiers.
 - Rumur's optional semicolons are not supported.
+- As in the Murphi manual, all declarations come before the procedures, and
+  those before the rules. Rumur allows them in any order, and functions in
+  rulesets.
 - Unsupported features:
   - From Murphi: `scalarset`, `put`, `switch`, alias rules
-    (`alias … do <rules> end`), declaration sections in any order, empty
-    statement lists (`if c then end`), a negation as the operand of a comparison
-    (`x = !y`), and functions with side effects.
+    (`alias … do <rules> end`), empty statement lists (`if c then end`), a
+    negation as the operand of a comparison (`x = !y`), and functions with side
+    effects.
   - From rumur's extensions: `cover`, `liveness`, `assume`, bitwise operators
     and shifts, octal literals, `undefined` as an expression, unicode operators,
     smart quotes, escapes in strings, several names in one constant or type

@@ -124,7 +124,7 @@ structure TransitionSystem where
 (or if constant declarations fail to evaluate). -/
 def Program.denote (p : Program) (cfg : Config := {}) : Except Err TransitionSystem := do
   let ctx : Ctx := { cfg }
-  let (ctx, init) ← (declare (p.constdecls ++ p.typedecls ++ p.vardecls) ctx).run #[]
+  let (ctx, init) ← (declare p.decls ctx).run #[]
   if let f :: _ := impureFunctions p.procdecls then
     throw (.static s!"function {f} has side effects (outside the supported fragment)")
   let ctx := { ctx with procs := ← procApprox ctx p.procdecls cfg.depth }

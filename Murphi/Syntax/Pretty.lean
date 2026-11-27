@@ -144,9 +144,8 @@ private partial def ruleFmt : Rule → Format
     "alias " ++ sep "; " (as.map aliasFmt) ++ " do" ++ block (rules.map ruleFmt) ++ br ++ "end"
 
 private def programFmt (p : Program) : Format :=
-  let sections := [("const", p.constdecls), ("type", p.typedecls), ("var", p.vardecls)].filterMap
-    fun (kw, ds) => if ds.isEmpty then none else some (kw ++ block (ds.map declFmt))
-  let items := sections ++ p.procdecls.map (procDeclFmt · ++ ";") ++ p.rules.map (ruleFmt · ++ ";")
+  let items := declSections p.decls ++ p.procdecls.map (procDeclFmt · ++ ";")
+    ++ p.rules.map (ruleFmt · ++ ";")
   sep "\n\n" items ++ br
 
 def TypeExpr.format : TypeExpr → Format := typeExprFmt

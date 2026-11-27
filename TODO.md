@@ -7,7 +7,6 @@ Models that the EDSL cannot read are marked `lean skip -- unimplemented (…)` i
 Differences that are accepted are in `DIFFERENCES.md`.
 
 - Standard Murphi (the Release 3.1 manual) that the EDSL does not read yet:
-  - Declaration sections must come in the order `const`, `type`, `var`, each at most once, and before all procedures; Murphi allows any order and interleaving
   - Empty statement lists (`if c then end`)
   - Expansions (`macro_rules`) for syntax that is declared but never expanded: `put`, `switch` (whose cases also need `;` between statements), and `alias … do <rules> end` around rules (which also needs to allow a trailing `;`)
   - A negation as the operand of a comparison (`x = !y`): `!` has precedence 50 in the EDSL. In rumur it binds more loosely than comparisons, but is still accepted as a prefix there.

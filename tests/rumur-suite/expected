@@ -98,7 +98,7 @@ compare-array           ok 2
 compare-record          ok 2
   lean skip -- unimplemented (empty statement lists)
 const-enum              ok 3
-  lean skip -- unimplemented (declaration sections in any order)
+  lean skip -- unimplemented (switch)
 const-folding           ok 2
   lean skip -- unimplemented (optional semicolons)
 const-folding2          ok 2
@@ -337,25 +337,25 @@ scalarset-trivial       ok 1
 scalarset-undefined     error read of undefined value
   lean skip -- unimplemented (scalarset)
 section-order           ok 2
-  lean skip -- unimplemented (declaration sections in any order)
+  lean skip -- unimplemented (declarations, procedures and rules in any order)
 section-order10         ok 2
-  lean skip -- unimplemented (declaration sections in any order)
+  lean skip -- unimplemented (declarations, procedures and rules in any order)
 section-order2          ok 2
-  lean skip -- unimplemented (declaration sections in any order)
+  lean skip -- unimplemented (declarations, procedures and rules in any order)
 section-order3          ok 2
-  lean skip -- unimplemented (declaration sections in any order)
+  lean skip -- unimplemented (declarations, procedures and rules in any order)
 section-order4          ok 2
-  lean skip -- unimplemented (declaration sections in any order)
+  lean skip -- unimplemented (declarations, procedures and rules in any order)
 section-order5          ok 2
-  lean skip -- unimplemented (declaration sections in any order)
+  lean skip -- unimplemented (declarations, procedures and rules in any order)
 section-order6          reject
-  lean skip -- unimplemented (declaration sections in any order)
+  lean skip -- unimplemented (declarations, procedures and rules in any order)
 section-order7          reject
-  lean skip -- unimplemented (declaration sections in any order)
+  lean skip -- unimplemented (declarations, procedures and rules in any order)
 section-order8          reject
-  lean skip -- unimplemented (declaration sections in any order)
+  lean skip -- unimplemented (declarations, procedures and rules in any order)
 section-order9          reject
-  lean skip -- unimplemented (declaration sections in any order)
+  lean skip -- unimplemented (functions in a ruleset)
 simple-deadlock         error deadlock
 smart-quotes            error deadlock
   lean skip -- unimplemented (smart quotes)
@@ -464,7 +464,6 @@ switch-stmt3            reject
 ternary-operator        ok 2
 trivial-function        ok 2
 two-enums               ok 2
-  lean skip -- unimplemented (declaration sections in any order)
 type-shadowing          ok 2
 type-shadowing2         ok 2
 uint64-model            ok 2

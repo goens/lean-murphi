@@ -87,9 +87,8 @@ inductive Rule
 end -- mutual
 
 structure Program where
-  constdecls : List Decl
-  typedecls : List Decl
-  vardecls : List Decl
+  /-- In the order of the source, as constants may refer to enum values. -/
+  decls : List Decl
   procdecls  : List ProcDecl
   rules   : List Rule
 
