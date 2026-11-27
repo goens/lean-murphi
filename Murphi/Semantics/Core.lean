@@ -258,6 +258,7 @@ def Expr.denote : Expr → Ctx → ExprM Value
     | "->" => if ← (e₁.denote ctx).asBool then return .bool (← (e₂.denote ctx).asBool) else return .bool true
     | _ => evalBinop ctx.cfg.valueType op (← e₁.denote ctx) (← e₂.denote ctx)
   | .negation e, ctx => do return .bool !(← (e.denote ctx).asBool)
+  | .unaryMinus e, ctx => do checkOverflow ctx.cfg.valueType "negation" (-(← (← e.denote ctx).asInt))
   | .conditional c e₁ e₂, ctx => do
     if ← (c.denote ctx).asBool then e₁.denote ctx else e₂.denote ctx
 termination_by structural e => e

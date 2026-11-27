@@ -37,6 +37,7 @@ def Expr.calls : Expr → List ID
   | .universal q e | .existential q e => q.calls ++ e.calls
   | .binop _ e₁ e₂ => e₁.calls ++ e₂.calls
   | .negation e => e.calls
+  | .unaryMinus e => e.calls
   | .conditional c e₁ e₂ => c.calls ++ e₁.calls ++ e₂.calls
 
 def Expr.callsList : List Expr → List ID

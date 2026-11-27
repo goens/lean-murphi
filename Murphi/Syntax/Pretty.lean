@@ -30,6 +30,7 @@ private partial def exprToString : Expr → String
   | .existential quant doexp => "exists " ++ quantifierToString quant ++ " do " ++ exprToString doexp ++ " endexists"
   | .binop op lhs rhs => "(" ++ exprToString lhs ++ s!" {op} " ++ exprToString rhs ++ ")"
   | .negation exp => "!(" ++ exprToString exp ++ ")"
+  | .unaryMinus exp => "-(" ++ exprToString exp ++ ")"
   | .conditional cond thenexp elseexp => exprToString cond ++ " ? " ++ exprToString thenexp ++ " : " ++ exprToString elseexp
 
 private partial def formalToString : Formal → String

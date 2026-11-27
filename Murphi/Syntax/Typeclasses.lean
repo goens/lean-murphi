@@ -99,6 +99,9 @@ def Expr.decEq (a b : Expr) : Decidable (a = b) :=
     | .negation e, .negation f, _ =>
       have := Expr.decEq e f
       decidable_of_iff (e = f) (by simp)
+    | .unaryMinus e, .unaryMinus f, _ =>
+      have := Expr.decEq e f
+      decidable_of_iff (e = f) (by simp)
     | .conditional c e₁ e₂, .conditional d f₁ f₂, _ =>
       have := Expr.decEq c d; have := Expr.decEq e₁ f₁; have := Expr.decEq e₂ f₂
       decidable_of_iff (c = d ∧ e₁ = f₁ ∧ e₂ = f₂) (by simp)

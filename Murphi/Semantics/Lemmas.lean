@@ -12,6 +12,11 @@ theorem Value.readDefined_ne_undef {v w : Value} (h : v.readDefined = .ok w) : w
   cases v <;> simp [Value.isUndef, Except.pure_eq_ok, throw, throwThe, MonadExceptOf.throw] at h <;>
     simp [← h]
 
+theorem checkOverflow_ne_undef {vt op n v} (h : checkOverflow vt op n = .ok v) : v ≠ .undef := by
+  unfold checkOverflow at h
+  split at h <;> simp [Except.pure_eq_ok, throw, throwThe, MonadExceptOf.throw] at h
+  simp [← h]
+
 theorem evalBinop_ne_undef {vt op v w r} (h : evalBinop vt op v w = .ok r) : r ≠ .undef := by
   unfold evalBinop checkOverflow at h
   split at h
@@ -68,7 +73,8 @@ theorem Expr.denote_ne_undef {e : Expr} {ctx : Ctx} {s : Store} {v : Value}
       exact callFunction_ne_undef hctx h
   case case10 => obtain ⟨_, _, h⟩ := h; exact callFunction_ne_undef hctx h
   case case16 => obtain ⟨_, _, _, _, h⟩ := h; exact evalBinop_ne_undef h
-  case case18 _ _ _ _ _ ih₁ ih₂ =>
+  case case18 => obtain ⟨_, _, _, _, h⟩ := h; exact checkOverflow_ne_undef h
+  case case19 _ _ _ _ _ ih₁ ih₂ =>
     rcases h with ⟨_, h⟩ | ⟨_, h⟩
     · exact ih₂ hctx h
     · exact ih₁ hctx h

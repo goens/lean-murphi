@@ -42,6 +42,7 @@ inductive Expr
   | existential : Quantifier → Expr → Expr
   | binop : BinOp → Expr → Expr → Expr
   | negation : Expr → Expr
+  | unaryMinus : Expr → Expr
   | conditional : Expr → Expr → Expr → Expr
   deriving Inhabited
 

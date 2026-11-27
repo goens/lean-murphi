@@ -83,6 +83,10 @@ syntax paramident "(" mur_expr,* ")" : mur_expr -- still don't know what "actual
 syntax "forall" quantifier "do" mur_expr patternIgnore("end" <|> "endforall") : mur_expr
 syntax "exists" quantifier "do" mur_expr patternIgnore("end" <|> "endexists") : mur_expr
 -- Precedences and associativity as in rumur's parser.
+-- Unary minus and plus bind like `*` (`-a * b` is `(-a) * b`), but may be the
+-- right operand of any binary operator (`a / -1`).
+syntax:max "-" mur_expr:81 : mur_expr
+syntax:max "+" mur_expr:81 : mur_expr
 syntax:80 mur_expr:80 "*" mur_expr:81 : mur_expr
 syntax:80 mur_expr:80 "/" mur_expr:81 : mur_expr
 syntax:80 mur_expr:80 "%" mur_expr:81 : mur_expr
@@ -398,6 +402,11 @@ macro_rules
   | `(mur_expr| $x = $y) => `(Murphi.Expr.binop "=" [murϕ_expr| $x] [murϕ_expr| $y])
   | `(mur_expr| $x != $y) => `(Murphi.Expr.binop "!=" [murϕ_expr| $x] [murϕ_expr| $y])
   | `(mur_expr| !$x) => `(Murphi.Expr.negation [murϕ_expr| $x])
+  -- A negated numeral is a negative literal, so that e.g. `-128` fits `int8`.
+  | `(mur_expr| -$n:num) => `(Murphi.Expr.integerConst (-$n))
+  | `(mur_expr| -$x) => `(Murphi.Expr.unaryMinus [murϕ_expr| $x])
+  -- As in rumur, unary plus is dropped by the parser.
+  | `(mur_expr| +$x) => `([murϕ_expr| $x])
   | `(mur_expr| $c ? $x : $y) => `(Murphi.Expr.conditional [murϕ_expr| $c] [murϕ_expr| $x] [murϕ_expr| $y])
   | `(mur_expr| forall $q do $e endforall) => `(Murphi.Expr.universal [murϕ_quantifier| $q] [murϕ_expr| $e])
   | `(mur_expr| exists $q do $e endexists) => `(Murphi.Expr.existential [murϕ_quantifier| $q] [murϕ_expr| $e])
