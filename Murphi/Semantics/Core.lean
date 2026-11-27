@@ -203,7 +203,8 @@ def evalBinop (vt : ValueType) (op : BinOp) (v w : Value) : Except Err Value := 
 def rangeValues (lo hi step : Int) : Except Err (List Value) :=
   if step == 0 then throw (.runtime .forStepZero)
   else
-    let n := ((hi - lo) / step + 1).toNat
+    let dist := if step > 0 then hi - lo else lo - hi
+    let n := if dist < 0 then 0 else (dist / step.natAbs + 1).toNat
     pure <| (List.range n).map fun (k : Nat) => .int (lo + k * step)
 
 /-- Out-of-range array indices are runtime errors. -/

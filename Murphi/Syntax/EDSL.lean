@@ -318,8 +318,9 @@ def  expandSimpleQuantifierMacro : Lean.Macro
 def expandQuantifierAssign : Lean.Macro
   | `(quantifier| $x:paramident := $e₁ to $e₂ $[by $e₃]?) => do
     let x' <- expandParamIdent x
-    -- TODO: deal with e₃
-    `(Quantifier.assign $x' [murϕ_expr| $e₁] [murϕ_expr| $e₂] none)
+    match e₃ with
+    | some e₃ => `(Quantifier.assign $x' [murϕ_expr| $e₁] [murϕ_expr| $e₂] (some [murϕ_expr| $e₃]))
+    | none => `(Quantifier.assign $x' [murϕ_expr| $e₁] [murϕ_expr| $e₂] none)
   | _ => Lean.Macro.throwUnsupported
 
 --def expandQuantifier := expandSimpleQuantifier >=> expandQuantifierAssign
