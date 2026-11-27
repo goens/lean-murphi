@@ -13,7 +13,7 @@
 
 ## Semantics
 
-- When reviewing `Denote.lean`, add rumur tests for:
+- Add rumur tests for:
   - passing an undefined value as a value parameter (the semantics now makes it a "read of undefined value" error)
   - `isundefined` on records and arrays (compare with rumur's `isundefined-record.m`, `isundefined-array.m` and the other `isundefined-*` tests)
   - `for` loop steps: rumur makes a step of 0, or one going the wrong way at runtime, a runtime error; `rangeValues` gives an empty loop for the wrong direction

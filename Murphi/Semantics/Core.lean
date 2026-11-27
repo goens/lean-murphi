@@ -6,10 +6,12 @@ import Murphi.Semantics.Purity
 
 Every syntactic category is mapped to a Lean function:
 
-* type expressions `⟦T⟧ : Ctx → Except Err Ty`   (`evalType`)
-* expressions      `⟦e⟧ : Ctx → ExprM Value`      (`evalExpr`)
-* statements       `⟦S⟧ : Ctx → StmtM Unit`       (`execStmt`)
-* procedures and functions, as `ProcSem`
+* type expressions `⟦T⟧ : Ctx → Except Err Ty`   (`TypeExpr.denote`)
+* expressions      `⟦e⟧ : Ctx → ExprM Value`      (`Expr.denote`)
+* statements       `⟦S⟧ : Ctx → StmtM Unit`       (`Statement.denote`)
+* procedures and functions, as `ProcSem`          (`ProcDecl.denote`)
+
+The brackets are available as notation (scoped in `Murphi`).
 
 The monads describe what a construct may do with the store: expressions only
 read it (`ExprM`), declarations and procedure bodies change it (`StoreM`), and
@@ -159,7 +161,7 @@ def checkOverflow (vt : ValueType) (op : String) (n : Int) : Except Err Value :=
   if vt.fits n then pure (.int n) else throw (.runtime s!"integer overflow in {op}")
 
 /-- The strict binary operators. The lazy ones (`&`, `|`, `->`) are handled in
-`evalExpr`. -/
+`Expr.denote`. -/
 def evalBinop (vt : ValueType) (op : BinOp) (v w : Value) : Except Err Value := do
   match op with
   | "+" => checkOverflow vt "addition" ((← v.asInt) + (← w.asInt))
@@ -219,41 +221,41 @@ def rootLoc? (ctx : Ctx) (x : ID) : Except Err (Option (Loc × Ty)) := do
 
 mutual
 
-def evalExpr : Expr → Ctx → ExprM Value
+def Expr.denote : Expr → Ctx → ExprM Value
   | .integerConst n, ctx => do
     unless ctx.valueType.fits n do
       throw (.static s!"{n} does not fit the value type {repr ctx.valueType}")
     return .int n
-  | .designator d, ctx => do (← evalDesignator d ctx).readDefined
+  | .designator d, ctx => do (← d.denote ctx).readDefined
   | .call f [.designator d], ctx => do
-    let v ← evalDesignator d ctx
+    let v ← d.denote ctx
     if f == "isundefined" && (ctx.lookupProc? f).isNone then return .bool v.isUndef
     callFunction ctx f [← v.readDefined]
-  | .call f args, ctx => do callFunction ctx f (← evalExprs args ctx)
+  | .call f args, ctx => do callFunction ctx f (← Expr.denoteList args ctx)
   | .universal q e, ctx => do
-    let (x, vs) ← evalQuantifier q ctx
+    let (x, vs) ← q.denote ctx
     .bool <$> vs.allM fun v => evalCond e (ctx.bindVal x v)
   | .existential q e, ctx => do
-    let (x, vs) ← evalQuantifier q ctx
+    let (x, vs) ← q.denote ctx
     .bool <$> vs.anyM fun v => evalCond e (ctx.bindVal x v)
   | .binop op e₁ e₂, ctx => do
     match op with
     | "&" => if ← evalCond e₁ ctx then return .bool (← evalCond e₂ ctx) else return .bool false
     | "|" => if ← evalCond e₁ ctx then return .bool true else return .bool (← evalCond e₂ ctx)
     | "->" => if ← evalCond e₁ ctx then return .bool (← evalCond e₂ ctx) else return .bool true
-    | _ => evalBinop ctx.valueType op (← evalExpr e₁ ctx) (← evalExpr e₂ ctx)
+    | _ => evalBinop ctx.valueType op (← e₁.denote ctx) (← e₂.denote ctx)
   | .negation e, ctx => do return .bool !(← evalCond e ctx)
   | .conditional c e₁ e₂, ctx => do
-    if ← evalCond c ctx then evalExpr e₁ ctx else evalExpr e₂ ctx
+    if ← evalCond c ctx then e₁.denote ctx else e₂.denote ctx
 
 def evalCond (e : Expr) (ctx : Ctx) : ExprM Bool := do
-  (← evalExpr e ctx).asBool
+  (← e.denote ctx).asBool
 
-def evalExprs : List Expr → Ctx → ExprM (List Value)
+def Expr.denoteList : List Expr → Ctx → ExprM (List Value)
   | [], _ => pure []
-  | e :: es, ctx => return (← evalExpr e ctx) :: (← evalExprs es ctx)
+  | e :: es, ctx => return (← e.denote ctx) :: (← Expr.denoteList es ctx)
 
-def evalDesignator : Designator → Ctx → ExprM Value
+def Designator.denote : Designator → Ctx → ExprM Value
   | .mk x sels, ctx => do
     match ← rootLoc? ctx x with
     | some (l, t) => do
@@ -278,7 +280,7 @@ def selectLoc : List (ID ⊕ Expr) → Ctx → Loc → Ty → ExprM (Loc × Ty)
   | .inr e :: sels, ctx, l, t =>
     match t with
     | .array idx elem => do
-      let i ← evalExpr e ctx
+      let i ← e.denote ctx
       checkIndex idx i
       selectLoc sels ctx (l.appendIndex i) elem
     | _ => throw (.static "indexing a non-array")
@@ -289,40 +291,40 @@ def evalSelectors : List (ID ⊕ Expr) → Ctx → ExprM (List Selector)
   | [], _ => pure []
   | .inl f :: sels, ctx => do return .field f :: (← evalSelectors sels ctx)
   | .inr e :: sels, ctx => do
-    return .index (← evalExpr e ctx) :: (← evalSelectors sels ctx)
+    return .index (← e.denote ctx) :: (← evalSelectors sels ctx)
 
 /-- The bound variable of a quantifier and the values it ranges over. -/
-def evalQuantifier : Quantifier → Ctx → ExprM (ID × List Value)
+def Quantifier.denote : Quantifier → Ctx → ExprM (ID × List Value)
   | .simple x te, ctx => do
-    let t ← evalType te ctx
+    let t ← te.denote ctx
     match t.values with
     | some vs => pure (x, vs)
     | none => throw (.static s!"cannot quantify over non-simple type {repr t}")
   | .assign x lo hi step, ctx => do
-    let lo ← (← evalExpr lo ctx).asInt
-    let hi ← (← evalExpr hi ctx).asInt
+    let lo ← (← lo.denote ctx).asInt
+    let hi ← (← hi.denote ctx).asInt
     let step ← match step with
       | none => pure 1
-      | some e => do (← evalExpr e ctx).asInt
+      | some e => do (← e.denote ctx).asInt
     return (x, ← rangeValues lo hi step)
 
 /-- Bounds of subranges are constant expressions, so they are evaluated without
 a store. -/
-def evalType : TypeExpr → Ctx → Except Err Ty
+def TypeExpr.denote : TypeExpr → Ctx → Except Err Ty
   | .previouslyDefined x, ctx => ctx.lookupType x
   | .integerSubrange lo hi, ctx => do
-    return .range (← (← (evalExpr lo ctx).run #[]).asInt) (← (← (evalExpr hi ctx).run #[]).asInt)
+    return .range (← (← (lo.denote ctx).run #[]).asInt) (← (← (hi.denote ctx).run #[]).asInt)
   | .enum cs, _ => pure (.enum cs)
   | .record ds, ctx => .record <$> evalFields ds ctx
   | .array idx elem, ctx => do
-    let idx ← evalType idx ctx
+    let idx ← idx.denote ctx
     unless idx.isSimple do throw (.static "array index type must be simple")
-    return .array idx (← evalType elem ctx)
+    return .array idx (← elem.denote ctx)
 
 def evalFields : List Decl → Ctx → Except Err (List (ID × Ty))
   | [], _ => pure []
   | .var xs te :: ds, ctx => do
-    let t ← evalType te ctx
+    let t ← te.denote ctx
     return xs.map (·, t) ++ (← evalFields ds ctx)
   | _ :: _, _ => throw (.static "only variable declarations are allowed in records")
 
@@ -348,12 +350,12 @@ store, initialised to undefined. -/
 def declare : List Decl → Ctx → StoreM Ctx
   | [], ctx => pure ctx
   | .const x e :: ds, ctx => do
-    declare ds (ctx.bindVal x (← evalExpr e ctx))
+    declare ds (ctx.bindVal x (← e.denote ctx))
   | .type x te :: ds, ctx => do
-    let t ← evalType te ctx
+    let t ← te.denote ctx
     declare ds ((ctx.bindEnumConsts t).bindType x t)
   | .var xs te :: ds, ctx => do
-    let t ← evalType te ctx
+    let t ← te.denote ctx
     let ctx ← xs.foldlM (init := ctx.bindEnumConsts t) fun ctx x =>
       modifyGet fun s => (ctx.bind x (.var s.size t), s.push t.undefValue)
     declare ds ctx
@@ -367,8 +369,8 @@ def bindAliases : List Alias → Ctx → ExprM Ctx
       | .designator d => do
         match ← locate? d ctx with
         | some (l, t) => pure (Binding.alias l t)
-        | none => Binding.val <$> evalExpr e ctx
-      | _ => Binding.val <$> evalExpr e ctx
+        | none => Binding.val <$> e.denote ctx
+      | _ => Binding.val <$> e.denote ctx
     bindAliases as (ctx.bind x b)
 
 /-! ## Statements -/
@@ -383,7 +385,7 @@ def callProcedure (ctx : Ctx) (p : ID) (args : List Expr) : StoreM Unit := do
   let actuals ← (ps.varParams.zip args).mapM fun
     | (true, .designator d) => do let (l, t) ← locate d ctx; pure (Arg.ref l t)
     | (true, _) => throw (.static s!"procedure {p}: var parameter needs a designator")
-    | (false, e) => do return .val (← evalExpr e ctx)
+    | (false, e) => do return .val (← e.denote ctx)
   discard (ps.call actuals)
 
 /-- `while`, unrolled at most `n` times. Rumur does not bound loops, so running
@@ -398,24 +400,24 @@ def whileLoop (cond : ExprM Bool) (body : StmtM Unit) : Nat → StmtM Unit
 
 mutual
 
-def execStmt : Statement → Ctx → StmtM Unit
+def Statement.denote : Statement → Ctx → StmtM Unit
   | .assignment d e, ctx => do
     let (l, t) ← locate d ctx
-    let v ← evalExpr e ctx
+    let v ← e.denote ctx
     t.check v
     writeLoc l v
   | .ifstmt c thens elsifs elses, ctx => do
-    if ← evalCond c ctx then execStmts thens ctx
-    else execElsifs elsifs (execStmts elses ctx) ctx
+    if ← evalCond c ctx then Statement.denoteList thens ctx
+    else execElsifs elsifs (Statement.denoteList elses ctx) ctx
   | .switchstmt e cases elses, ctx => do
-    execCases (← evalExpr e ctx) cases (execStmts elses ctx) ctx
+    execCases (← e.denote ctx) cases (Statement.denoteList elses ctx) ctx
   | .forstmt q body, ctx => do
-    let (x, vs) ← evalQuantifier q ctx
-    vs.forM fun v => execStmts body (ctx.bindVal x v)
+    let (x, vs) ← q.denote ctx
+    vs.forM fun v => Statement.denoteList body (ctx.bindVal x v)
   | .whilestmt c body, ctx =>
-    whileLoop (evalCond c ctx) (execStmts body ctx) ctx.loopFuel
+    whileLoop (evalCond c ctx) (Statement.denoteList body ctx) ctx.loopFuel
   | .aliasstmt as body, ctx => do
-    execStmts body (← bindAliases as ctx)
+    Statement.denoteList body (← bindAliases as ctx)
   | .proccall p args, ctx => callProcedure ctx p args
   | .clearstmt d, ctx => do
     let (l, t) ← locate d ctx
@@ -427,29 +429,29 @@ def execStmt : Statement → Ctx → StmtM Unit
   | .assertstmt e msg, ctx => do
     unless ← evalCond e ctx do throw (.err (.runtime s!"assertion failed: {msg}"))
   | .putstmtexp e, ctx => do
-    let _ ← evalExpr e ctx
+    let _ ← e.denote ctx
   | .putstmtstr _, _ => pure ()
   | .returnstmt none, _ => throw (.ret none)
-  | .returnstmt (some e), ctx => do throw (.ret (some (← evalExpr e ctx)))
+  | .returnstmt (some e), ctx => do throw (.ret (some (← e.denote ctx)))
 
-def execStmts : List Statement → Ctx → StmtM Unit
+def Statement.denoteList : List Statement → Ctx → StmtM Unit
   | [], _ => pure ()
   | st :: sts, ctx => do
-    execStmt st ctx
-    execStmts sts ctx
+    st.denote ctx
+    Statement.denoteList sts ctx
 
 /-- `elsif` branches; `elses` is the (already interpreted) `else` branch. -/
 def execElsifs : List (Expr × List Statement) → StmtM Unit → Ctx → StmtM Unit
   | [], elses, _ => elses
   | (c, body) :: rest, elses, ctx => do
-    if ← evalCond c ctx then execStmts body ctx
+    if ← evalCond c ctx then Statement.denoteList body ctx
     else execElsifs rest elses ctx
 
 /-- `switch` cases: the first case listing a value equal to `v` is taken. -/
 def execCases (v : Value) : List (List Expr × List Statement) → StmtM Unit → Ctx → StmtM Unit
   | [], elses, _ => elses
   | (es, body) :: rest, elses, ctx => do
-    if (← evalExprs es ctx).contains v then execStmts body ctx
+    if (← Expr.denoteList es ctx).contains v then Statement.denoteList body ctx
     else execCases v rest elses ctx
 
 end
@@ -476,7 +478,7 @@ def mkProcSem (ctx : Ctx) (formals : List (ID × Bool × Ty)) (retTy : Option Ty
     let base := (← get).size
     let ctx ← bindFormals formals args ctx
     let ctx ← declare decls ctx
-    let (r, s) := (execStmts body ctx).exec (← get)
+    let (r, s) := (Statement.denoteList body ctx).exec (← get)
     set (s.shrink base)
     match r, retTy with
     | .ok (), none | .error (.ret none), none => pure none
@@ -487,14 +489,14 @@ def mkProcSem (ctx : Ctx) (formals : List (ID × Bool × Ty)) (retTy : Option Ty
 
 def evalFormals (ctx : Ctx) (fs : List Formal) : Except Err (List (ID × Bool × Ty)) :=
   fs.flatMapM fun (.mk isVar xs te) => do
-    let t ← evalType te ctx
+    let t ← te.denote ctx
     return xs.map (·, isVar, t)
 
 def ProcDecl.denote (ctx : Ctx) : ProcDecl → Except Err ProcSem
   | .procedure _ fs decls body => do
     return mkProcSem ctx (← evalFormals ctx fs) none decls body
   | .function _ fs te decls body => do
-    return mkProcSem ctx (← evalFormals ctx fs) (some (← evalType te ctx)) decls body
+    return mkProcSem ctx (← evalFormals ctx fs) (some (← te.denote ctx)) decls body
 
 /-- The procedure environment, approximated to call depth `n`: with
 `procApprox ctx ps n`, call chains (including recursion) of length at most `n`
@@ -506,5 +508,17 @@ def procApprox (ctx : Ctx) (ps : List ProcDecl) : Nat → Except Err (List (ID �
   | n + 1 => do
     let env ← procApprox ctx ps n
     ps.mapM fun p => return (p.name, ← p.denote { ctx with procs := env })
+
+/-! ## Notation -/
+
+class Denotation (α : Type) (β : outParam Type) where
+  denote : α → β
+
+instance : Denotation TypeExpr (Ctx → Except Err Ty) := ⟨TypeExpr.denote⟩
+instance : Denotation Expr (Ctx → ExprM Value) := ⟨Expr.denote⟩
+instance : Denotation Statement (Ctx → StmtM Unit) := ⟨Statement.denote⟩
+instance : Denotation ProcDecl (Ctx → Except Err ProcSem) := ⟨fun p ctx => p.denote ctx⟩
+
+scoped notation "⟦" x "⟧" => Denotation.denote x
 
 end Murphi
