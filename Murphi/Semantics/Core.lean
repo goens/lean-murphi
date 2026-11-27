@@ -217,6 +217,8 @@ def rootLoc? (ctx : Ctx) (x : ID) : Except Err (Option (Loc × Ty)) := do
   | .alias l t => pure (some (l, t))
   | .val _ => pure none
 
+def ExprM.asBool (m : ExprM Value) : ExprM Bool := do (← m).asBool
+
 /-! ## Expressions, designators, quantifiers and types -/
 
 mutual
@@ -234,22 +236,20 @@ def Expr.denote : Expr → Ctx → ExprM Value
   | .call f args, ctx => do callFunction ctx f (← Expr.denoteList args ctx)
   | .universal q e, ctx => do
     let (x, vs) ← q.denote ctx
-    .bool <$> vs.allM fun v => evalCond e (ctx.bindVal x v)
+    .bool <$> vs.allM fun v => (e.denote (ctx.bindVal x v)).asBool
   | .existential q e, ctx => do
     let (x, vs) ← q.denote ctx
-    .bool <$> vs.anyM fun v => evalCond e (ctx.bindVal x v)
+    .bool <$> vs.anyM fun v => (e.denote (ctx.bindVal x v)).asBool
   | .binop op e₁ e₂, ctx => do
     match op with
-    | "&" => if ← evalCond e₁ ctx then return .bool (← evalCond e₂ ctx) else return .bool false
-    | "|" => if ← evalCond e₁ ctx then return .bool true else return .bool (← evalCond e₂ ctx)
-    | "->" => if ← evalCond e₁ ctx then return .bool (← evalCond e₂ ctx) else return .bool true
+    | "&" => if ← (e₁.denote ctx).asBool then return .bool (← (e₂.denote ctx).asBool) else return .bool false
+    | "|" => if ← (e₁.denote ctx).asBool then return .bool true else return .bool (← (e₂.denote ctx).asBool)
+    | "->" => if ← (e₁.denote ctx).asBool then return .bool (← (e₂.denote ctx).asBool) else return .bool true
     | _ => evalBinop ctx.valueType op (← e₁.denote ctx) (← e₂.denote ctx)
-  | .negation e, ctx => do return .bool !(← evalCond e ctx)
+  | .negation e, ctx => do return .bool !(← (e.denote ctx).asBool)
   | .conditional c e₁ e₂, ctx => do
-    if ← evalCond c ctx then e₁.denote ctx else e₂.denote ctx
-
-def evalCond (e : Expr) (ctx : Ctx) : ExprM Bool := do
-  (← e.denote ctx).asBool
+    if ← (c.denote ctx).asBool then e₁.denote ctx else e₂.denote ctx
+termination_by structural e => e
 
 def Expr.denoteList : List Expr → Ctx → ExprM (List Value)
   | [], _ => pure []
@@ -329,6 +329,8 @@ def evalFields : List Decl → Ctx → Except Err (List (ID × Ty))
   | _ :: _, _ => throw (.static "only variable declarations are allowed in records")
 
 end
+
+def evalCond (e : Expr) (ctx : Ctx) : ExprM Bool := (e.denote ctx).asBool
 
 /-- The location a designator denotes; `none` if it is rooted in a read-only
 name. -/
@@ -433,6 +435,7 @@ def Statement.denote : Statement → Ctx → StmtM Unit
   | .putstmtstr _, _ => pure ()
   | .returnstmt none, _ => throw (.ret none)
   | .returnstmt (some e), ctx => do throw (.ret (some (← e.denote ctx)))
+termination_by structural st => st
 
 def Statement.denoteList : List Statement → Ctx → StmtM Unit
   | [], _ => pure ()
