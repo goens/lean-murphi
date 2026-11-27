@@ -12,7 +12,6 @@ Differences that are accepted are in `DIFFERENCES.md`.
   - Expansions (`macro_rules`) for syntax that is declared but never expanded: `put`, `switch` (whose cases also need `;` between statements), and `alias … do <rules> end` around rules (which also needs to allow a trailing `;`)
   - A negation as the operand of a comparison (`x = !y`): `!` has precedence 50 in the EDSL. In rumur it binds more loosely than comparisons, but is still accepted as a prefix there.
 - rumur extensions:
-  - Optional semicolons: after declarations, rules and the last statement, after function headers, and between formal parameters; empty declarations and statements (`;;`)
   - A trailing comma in an enum
   - Several names in one constant or type declaration (`A, B: 10`)
   - Messages before the expression in `assert`, and after it in `invariant`
