@@ -1,4 +1,5 @@
 -- rumur_flags: ['--deadlock-detection', 'off']
+-- lean_expect: reject (functions with side effects are outside the fragment)
 -- rumur_pure: ['reads_global', 'writes_local', 'clears_local', 'undefines_local']
 -- rumur_impure: ['writes_global', 'writes_global_field', 'clears_global', 'undefines_global']
 

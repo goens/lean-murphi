@@ -8,6 +8,8 @@
 # and, specific to this suite:
 #   -- rumur_pure: ['f', 'g']              functions rumur considers side-effect free
 #   -- rumur_impure: ['h']                 functions rumur does not
+#   -- lean_expect: <kind> <reason>        an expected difference between rumur
+#                                          and the Lean semantics (see `lake test`)
 # Rumur's purity analysis (`Function::is_pure`) is visible in the generated C,
 # where it marks pure functions `__attribute__((pure))`. It does so only for
 # functions with a simple return type, so only those can be tested.

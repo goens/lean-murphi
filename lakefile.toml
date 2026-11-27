@@ -1,9 +1,21 @@
 name = "Murphi"
 defaultTargets = ["Murphi"]
+testDriver = "murphiTest"
 
 [[lean_lib]]
 name = "Murphi"
 
+[[input_dir]]
+name = "rumurTests"
+path = "tests/rumur"
+text = true
+
+# The Lean tests, built by the test driver. They read the models in
+# tests/rumur, so they are rebuilt when these change.
+[[lean_lib]]
+name = "MurphiTest"
+needs = ["rumurTests"]
+
 [[lean_exe]]
-name = "murphi"
-root = "Main"
+name = "murphiTest"
+root = "MurphiTest.Main"

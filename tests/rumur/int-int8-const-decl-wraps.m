@@ -1,4 +1,5 @@
 -- rumur_flags: ['--value-type', 'int8_t', '--deadlock-detection', 'off']
+-- lean_expect: error (constant declarations are checked for overflow)
 -- checker_output: re.compile(r'\b1 states\b')
 
 -- Constant declarations are evaluated at compile time without overflow checks,

@@ -1,4 +1,5 @@
 -- rumur_flags: ['--deadlock-detection', 'off']
+-- lean_expect: reject (functions with side effects are outside the fragment)
 -- rumur_pure: ['writes_local_alias']
 -- rumur_impure: ['writes_global_alias', 'writes_global_field_alias']
 

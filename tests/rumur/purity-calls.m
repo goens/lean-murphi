@@ -1,4 +1,5 @@
 -- rumur_flags: ['--deadlock-detection', 'off']
+-- lean_expect: reject (functions with side effects are outside the fragment)
 -- rumur_pure: ['negate', 'calls_pure', 'pure_recursive']
 -- rumur_impure: ['writes', 'calls_impure', 'calls_writing_procedure', 'impure_recursive']
 
