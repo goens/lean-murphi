@@ -19,11 +19,11 @@ This file documents differences in the supported fragment for both cases.
   - From Murphi: `scalarset`, empty statement lists (`if c then end`), a
     negation as the operand of a comparison (`x = !y`), and functions with side
     effects.
-  - From rumur's extensions: `cover`, `liveness`, `assume`, bitwise operators
-    and shifts, octal literals, `undefined` as an expression, unicode operators,
-    smart quotes, escapes in strings, several names in one constant or type
+  - From rumur's extensions: `cover`, `liveness`, bitwise operators and shifts,
+    octal literals, `undefined` as an expression, unicode operators, smart
+    quotes, escapes in strings, several names in one constant or type
     declaration, messages before the expression in `assert` and after it in
-    `invariant`, and trailing commas in enums.
+    `invariant` and `assume`, and trailing commas in enums.
 
 ## The EDSL (`[murϕ| …]` in Lean)
 
@@ -40,3 +40,7 @@ The test driver compares errors by their kind, without the names rumur reports:
   does not.
 - An `assert` without a message: rumur reports it by the text of its
   expression, the semantics has no message.
+
+An `assume` statement reached while evaluating an invariant (in a function it
+calls) makes rumur drop the state silently; the semantics reports the invariant
+as failing to evaluate.

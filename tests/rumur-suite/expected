@@ -29,9 +29,9 @@ assume-statement        ok 2
 assume-statement2       ok 2
   lean skip -- unimplemented (optional semicolons)
 assume-statement3       ok 2
-  lean skip -- unimplemented (assume)
+  lean skip -- unimplemented (optional semicolons)
 assume-statement4       ok 2
-  lean skip -- unimplemented (assume)
+  lean skip -- unimplemented (optional semicolons)
 bad-alias               reject
 bad-array-index         reject
 bad-element-lhs-in-or   reject
@@ -156,7 +156,6 @@ for-step-neg-overflow   ok 2
 for-step-neg-overflow2  ok 2
 for-variants            ok 1
 fox-goose-beans         error invariant "goal" failed
-  lean skip -- unimplemented (assume)
 function-and-field      ok 2
 function-call-in-if     ok 2
 function-in-guard       ok 2
@@ -288,7 +287,7 @@ reference-function-parameter2 ok 2
 reference-function-parameter3 ok 2
   lean reject -- functions with side effects are outside the fragment
 regression-bad-assumption-check ok 1
-  lean skip -- unimplemented (assume)
+  lean skip -- unimplemented (optional semicolons)
 return-expression-from-rule reject
 return-from-rule        ok 1
 return-from-ruleset     ok 1

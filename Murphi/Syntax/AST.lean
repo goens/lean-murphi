@@ -66,6 +66,7 @@ inductive Statement
   | clearstmt : Designator → Statement
   | errorstmt : String → Statement
   | assertstmt : Expr → String → Statement
+  | assume : Expr → String → Statement
   | putstmtexp : Expr → Statement
   | putstmtstr : String → Statement
   | returnstmt : Option Expr → Statement
@@ -80,6 +81,7 @@ inductive Rule
   | simplerule : Option String → Option Expr → List Decl → List Statement → Rule
   | startstate : Option String → List Decl → List Statement → Rule
   | invariant : Option String → Expr → Rule
+  | assumption : Option String → Expr → Rule
   | ruleset : List Quantifier → List Rule → Rule
   | aliasrule : List Alias → List Rule → Rule
   deriving Inhabited

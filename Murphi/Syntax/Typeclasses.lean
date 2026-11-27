@@ -203,6 +203,9 @@ def Statement.decEq (a b : Statement) : Decidable (a = b) :=
     | .assertstmt e m, .assertstmt e' m', _ =>
       have := Expr.decEq e e'
       decidable_of_iff (e = e' ∧ m = m') (by simp)
+    | .assume e m, .assume e' m', _ =>
+      have := Expr.decEq e e'
+      decidable_of_iff (e = e' ∧ m = m') (by simp)
     | .putstmtexp e, .putstmtexp e', _ =>
       have := Expr.decEq e e'
       decidable_of_iff (e = e') (by simp)
@@ -270,6 +273,9 @@ def Rule.decEq (a b : Rule) : Decidable (a = b) :=
       have := Decl.decEqList ds ds'; have := Statement.decEqList ss ss'
       decidable_of_iff (n = n' ∧ ds = ds' ∧ ss = ss') (by simp)
     | .invariant n e, .invariant n' e', _ =>
+      have := Expr.decEq e e'
+      decidable_of_iff (n = n' ∧ e = e') (by simp)
+    | .assumption n e, .assumption n' e', _ =>
       have := Expr.decEq e e'
       decidable_of_iff (n = n' ∧ e = e') (by simp)
     | .ruleset qs rs, .ruleset qs' rs', _ =>

@@ -132,7 +132,7 @@ def Statement.writesGlobal (info : ProcInfo) (scope : Scope) : Statement → Boo
   | .proccall p args => info.callWrites scope p args || info.callsWriter (Expr.callsList args)
   | .clearstmt d => !scope.isLocal d.root || info.callsWriter d.calls
   | .undefine x => !scope.isLocal x
-  | .assertstmt e _ | .putstmtexp e => info.callsWriter e.calls
+  | .assertstmt e _ | .assume e _ | .putstmtexp e => info.callsWriter e.calls
   | .returnstmt e => info.callsWriter (Expr.callsOption e)
   | .errorstmt _ | .putstmtstr _ => false
 

@@ -81,6 +81,9 @@ inductive Err
   iterations (see `Config`). This is not an error of the model, only of the
   chosen approximation. -/
   | outOfFuel
+  /-- An `assume` statement failed. This is not an error either: the enclosing
+  rule, guard or startstate has no result, and checking goes on. -/
+  | assumption
   deriving Repr, DecidableEq, Inhabited
 
 /-- One step into a compound value. -/
@@ -319,6 +322,7 @@ def Err.toString : Err → String
   | .runtime e => s!"runtime error: {e.toString}"
   | .static msg => s!"static error: {msg}"
   | .outOfFuel => "out of fuel (call depth or loop iterations exceeded)"
+  | .assumption => "assumption failed"
 
 instance : ToString Err := ⟨Err.toString⟩
 

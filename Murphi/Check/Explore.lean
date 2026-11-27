@@ -20,6 +20,8 @@ inductive Failure
   | invariant (name : String) (e : Option Err)
   | guard (rule : String) (e : Err)
   | action (rule : String) (e : Err)
+  /-- An assumption fails to evaluate in a state that a startstate or rule leads to. -/
+  | assumption (name : String) (e : Err)
   /-- No enabled rule leads to a different state. -/
   | deadlock
   deriving Repr
@@ -38,11 +40,17 @@ namespace TransitionSystem
 
 variable (M : TransitionSystem)
 
+/-- The initial states that satisfy the assumptions. -/
 def initStates : List StartInst → Except Failure (List Store)
   | [] => pure []
   | st :: sts =>
     match st.init with
-    | .ok s => return s :: (← initStates sts)
+    | .ok s =>
+      match assumptionsHold s M.assumptions with
+      | .ok true => return s :: (← initStates sts)
+      | .ok false => initStates sts
+      | .error (name, e) => throw (.assumption name e)
+    | .error .assumption => initStates sts
     | .error e => throw (.startstate st.name e)
 
 def checkInvariants (s : Store) : List InvInst → Except Failure Unit
@@ -58,17 +66,30 @@ def successors (s : Store) : List RuleInst → Except Failure (List Store)
   | [] => pure []
   | r :: rs =>
     match r.guard.run s with
+    | .error .assumption => successors s rs
     | .error e => throw (.guard r.name e)
     | .ok false => successors s rs
     | .ok true =>
       match r.action.run s with
       | .ok ((), s') => return s' :: (← successors s rs)
+      | .error .assumption => successors s rs
       | .error e => throw (.action r.name e)
 
-/-- The errors in a state (see `NoErrorAt`), or its successors. -/
-def expand (s : Store) : Except Failure (List Store) := do
+/-- The states among `ss` that satisfy the assumptions. -/
+def filterAssumed : List Store → Except Failure (List Store)
+  | [] => pure []
+  | s :: ss =>
+    match assumptionsHold s M.assumptions with
+    | .ok true => return s :: (← filterAssumed ss)
+    | .ok false => filterAssumed ss
+    | .error (name, e) => throw (.assumption name e)
+
+/-- The errors in a state (see `NoErrorAt`), or the states its rules lead to and
+those of them that satisfy the assumptions. -/
+def expand (s : Store) : Except Failure (List Store × List Store) := do
   checkInvariants s M.invariants
-  successors s M.rules
+  let succs ← successors s M.rules
+  return (succs, ← M.filterAssumed succs)
 
 /-- Add the states not seen yet to `seen` and to the end of the queue. -/
 def enqueue : List Store → List Store → List Store → List Store × List Store
@@ -83,16 +104,16 @@ def bfs (deadlock : Bool) : Nat → List Store → List Store → CheckResult
   | fuel + 1, seen, s :: queue =>
     match M.expand s with
     | .error f => .error f (some s)
-    | .ok succs =>
+    | .ok (succs, kept) =>
       if deadlock && succs.all (· == s) then .error .deadlock (some s)
       else
-        let (seen, queue) := enqueue seen queue succs
+        let (seen, queue) := enqueue seen queue kept
         bfs deadlock fuel seen queue
 
 /-- Explore at most `maxStates` states, checking for deadlocks if `deadlock`
 (rumur's `--deadlock-detection`, whose default is Murphi's definition). -/
 def explore (deadlock := true) (maxStates := 10000) : CheckResult :=
-  match initStates M.startstates with
+  match M.initStates M.startstates with
   | .error f => .error f none
   | .ok inits =>
     let (seen, queue) := enqueue [] [] inits

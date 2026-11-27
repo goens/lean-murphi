@@ -1,4 +1,8 @@
 alias-reference         ok 6
+assume-property-no-deadlock ok 1
+assume-property-undefined error read of undefined value
+assume-startstate       ok 1
+assume-stmt-deadlock    error deadlock
 builtin-redeclare-boolean reject
   lean error deadlock -- no well-formedness pass yet: the redeclaration is accepted
 builtin-redeclare-true  reject

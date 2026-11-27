@@ -79,13 +79,16 @@ def errOutcome : Err → Outcome
   | .runtime e => .error (errorText e)
   | .static _ => .reject
   | .outOfFuel => .inconclusive "out of fuel"
+  -- Only where rumur would silently drop the state, e.g. in an invariant.
+  | .assumption => .inconclusive "assume outside a rule"
 
 def leanOutcome : CheckResult → Outcome
   | .ok n => .ok n
   | .incomplete n => .inconclusive s!"state bound reached after {n} states"
   | .error f _ =>
     match f with
-    | .program e | .startstate _ e | .guard _ e | .action _ e | .invariant _ (some e) => errOutcome e
+    | .program e | .startstate _ e | .guard _ e | .action _ e | .invariant _ (some e)
+      | .assumption _ e => errOutcome e
     -- rumur numbers unnamed invariants; the semantics does not.
     | .invariant "" none => .error "invariant failed"
     | .invariant name none => .error s!"invariant \"{name}\" failed"

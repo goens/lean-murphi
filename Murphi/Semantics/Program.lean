@@ -8,15 +8,20 @@ global variables, a `Store` with one slot per global):
 
 * each `startstate` gives an initial state (or an error),
 * each rule instance gives a guard and an action on states,
-* each invariant gives a predicate on states.
+* each invariant gives a predicate on states,
+* each assumption (a top-level `assume`, a rumur extension) gives a predicate
+  on states; states that do not satisfy it are dropped.
 
 Rulesets are expanded: `ruleset i : T do R endruleset` gives one copy of `R`
 for every value of `T`, with `i` bound to that value, as Murphi does. Aliases
 around rules are evaluated in the state the rule is applied to.
 
+A startstate, guard or action that ends in a failed `assume` statement
+(`Err.assumption`) has no result, which is not an error.
+
 `TransitionSystem.Safe` states what Murphi checks when it reports no errors:
-every reachable state satisfies every invariant, and no startstate, guard or
-action fails.
+every reachable state satisfies every invariant, and no startstate, guard,
+action or assumption fails.
 -/
 
 namespace Murphi
@@ -38,10 +43,11 @@ structure Rules where
   rules : List RuleInst := []
   startstates : List StartInst := []
   invariants : List InvInst := []
+  assumptions : List InvInst := []
 
 instance : Append Rules where
   append r₁ r₂ := ⟨r₁.rules ++ r₂.rules, r₁.startstates ++ r₂.startstates,
-    r₁.invariants ++ r₂.invariants⟩
+    r₁.invariants ++ r₂.invariants, r₁.assumptions ++ r₂.assumptions⟩
 
 /-- Run a rule body: local declarations go on top of the store and are popped
 again afterwards, leaving only the `globals` slots. A `return` ends the body. -/
@@ -96,6 +102,10 @@ def Rule.denote (globals : Nat) (init : Store) :
       invariants := [{
         name := instanceName (name.getD "") bs
         holds := do evalCond e (← pre) }] }
+  | .assumption name e, _, pre, bs => pure {
+      assumptions := [{
+        name := instanceName (name.getD "") bs
+        holds := do evalCond e (← pre) }] }
   | .ruleset qs rs, ctx, pre, bs => do
     let bss ← quantBindings qs ctx
     let insts ← bss.mapM fun bs' =>
@@ -122,6 +132,8 @@ structure TransitionSystem where
   startstates : List StartInst
   rules : List RuleInst
   invariants : List InvInst
+  /-- States that do not satisfy these are dropped (`assume` at the top level). -/
+  assumptions : List InvInst
 
 /-- The denotation of a program. Fails only if the program is ill-formed
 (or if constant declarations fail to evaluate). -/
@@ -135,7 +147,8 @@ def Program.denote (p : Program) (cfg : Config := {}) : Except Err TransitionSys
     | (x, .var _ t) => some (x, t)
     | _ => none).reverse
   let rs ← Rule.denoteList init.size init p.rules ctx (pure ctx) []
-  return { globals, startstates := rs.startstates, rules := rs.rules, invariants := rs.invariants }
+  return { globals, startstates := rs.startstates, rules := rs.rules, invariants := rs.invariants,
+           assumptions := rs.assumptions }
 
 instance : Denotation Rule (Nat → Store → Ctx → ExprM Ctx → List (ID × Value) → Except Err Rules) :=
   ⟨fun r globals init => r.denote globals init⟩
@@ -145,30 +158,56 @@ namespace TransitionSystem
 
 variable (M : TransitionSystem)
 
-/-- One rule firing: the rule is enabled and its action succeeds. -/
-def Step (s s' : Store) : Prop :=
+/-- Whether a state satisfies the assumptions, or the name of the one that fails
+to evaluate. As in rumur, they are evaluated in order and the first that is
+false decides, so an error in a later one is not reached. -/
+def assumptionsHold (s : Store) : List InvInst → Except (String × Err) Bool
+  | [] => pure true
+  | a :: as =>
+    match a.holds.run s with
+    | .ok true => assumptionsHold s as
+    | .ok false => pure false
+    | .error e => throw (a.name, e)
+
+/-- One rule firing: the rule is enabled and its action ends normally. -/
+def Fires (s s' : Store) : Prop :=
   ∃ r ∈ M.rules, r.guard.run s = .ok true ∧ r.action.run s = .ok ((), s')
 
+/-- A rule firing that leads to a state satisfying the assumptions. -/
+def Step (s s' : Store) : Prop :=
+  M.Fires s s' ∧ assumptionsHold s' M.assumptions = .ok true
+
 inductive Reachable : Store → Prop
-  | start {st s} : st ∈ M.startstates → st.init = .ok s → Reachable s
+  | start {st s} : st ∈ M.startstates → st.init = .ok s →
+      assumptionsHold s M.assumptions = .ok true → Reachable s
   | step {s s'} : Reachable s → M.Step s s' → Reachable s'
 
-/-- No error in a given state: invariants hold, guards evaluate, and actions of
-enabled rules succeed. -/
+/-- A startstate without error: it gives a state whose assumptions evaluate, or
+ends in a failed `assume`. -/
+def StartOk (st : StartInst) : Prop :=
+  (∃ s, st.init = .ok s ∧ ∃ b, assumptionsHold s M.assumptions = .ok b) ∨
+    st.init = .error .assumption
+
+/-- No error in a given state: invariants hold, guards evaluate, actions of
+enabled rules end normally (guards and actions may also end in a failed
+`assume`), and the assumptions evaluate in the states the rules lead to. -/
 def NoErrorAt (s : Store) : Prop :=
   (∀ i ∈ M.invariants, i.holds.run s = .ok true) ∧
-  (∀ r ∈ M.rules, (∃ b, r.guard.run s = .ok b) ∧
-    (r.guard.run s = .ok true → ∃ s', r.action.run s = .ok ((), s')))
+  (∀ r ∈ M.rules, ((∃ b, r.guard.run s = .ok b) ∨ r.guard.run s = .error .assumption) ∧
+    (r.guard.run s = .ok true →
+      (∃ s', r.action.run s = .ok ((), s')) ∨ r.action.run s = .error .assumption)) ∧
+  (∀ s', M.Fires s s' → ∃ b, assumptionsHold s' M.assumptions = .ok b)
 
 /-- The property Murphi checks (without deadlock detection): all startstates
 succeed and no error is reachable. -/
 def Safe : Prop :=
-  (∀ st ∈ M.startstates, ∃ s, st.init = .ok s) ∧ ∀ s, M.Reachable s → M.NoErrorAt s
+  (∀ st ∈ M.startstates, M.StartOk st) ∧ ∀ s, M.Reachable s → M.NoErrorAt s
 
 /-- Deadlock freedom. Murphi calls a state deadlocked if no rule leads to a state
-different from it. -/
+different from it. As in rumur, a rule counts even if its state is dropped by an
+assumption. -/
 def DeadlockFree : Prop :=
-  ∀ s, M.Reachable s → ∃ s', M.Step s s' ∧ s' ≠ s
+  ∀ s, M.Reachable s → ∃ s', M.Fires s s' ∧ s' ≠ s
 
 end TransitionSystem
 
