@@ -1,14 +1,10 @@
 # TODO
 
-- Add operator precedence to EDSL
 - Add EDSL expansions (`macro_rules`) for syntax that is declared but never expanded:
-  - `procedure` declarations
-  - procedure call statements `p(args)`
-  - `clear`, `switch` and `put` statements
+  - `switch` and `put` statements
   - `alias … do <rules> endalias` around rules
-- Support guard-less rules (`rule begin … end`) in the EDSL
 - Keep the `by` step of `for` quantifiers in the EDSL (currently always `none`)
-- Check `startstate` with local declarations in the EDSL (expansion builds a list of lists of declarations, `Rule.startstate` expects a flat list)
+- EDSL: declaration sections must come in the order `const`, `type`, `var`, each at most once, and before all procedures; Murphi allows any order and interleaving
 
 ## Semantics
 
