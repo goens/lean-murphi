@@ -402,8 +402,6 @@ macro_rules
   | `(mur_expr| $x = $y) => `(Murphi.Expr.binop "=" [murϕ_expr| $x] [murϕ_expr| $y])
   | `(mur_expr| $x != $y) => `(Murphi.Expr.binop "!=" [murϕ_expr| $x] [murϕ_expr| $y])
   | `(mur_expr| !$x) => `(Murphi.Expr.negation [murϕ_expr| $x])
-  -- A negated numeral is a negative literal, so that e.g. `-128` fits `int8`.
-  | `(mur_expr| -$n:num) => `(Murphi.Expr.integerConst (-$n))
   | `(mur_expr| -$x) => `(Murphi.Expr.unaryMinus [murϕ_expr| $x])
   -- As in rumur, unary plus is dropped by the parser.
   | `(mur_expr| +$x) => `([murϕ_expr| $x])

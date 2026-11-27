@@ -49,7 +49,8 @@ Choices made where Murphi's documentation is silent or where we model a fragment
   rumur's `--value-type`). Every arithmetic result must fit it, intermediate
   ones included, or it is a runtime error. Range checks happen on assignment
   and parameter passing. `/` and `%` round toward zero, as in C. A literal that
-  does not fit is a static error: rumur would silently wrap it.
+  does not fit is a static error: rumur would silently wrap it. As in rumur, a
+  negated number `-n` is the literal `-n`, so that e.g. `-128` fits `int8`.
 -/
 
 namespace Murphi
@@ -230,15 +231,16 @@ def rootLoc? (ctx : Ctx) (x : ID) : Except Err (Option (Loc × Ty)) := do
 
 def ExprM.asBool (m : ExprM Value) : ExprM Bool := do (← m).asBool
 
+def literal (vt : ValueType) (n : Int) : Except Err Value := do
+  unless vt.fits n do throw (.static s!"{n} does not fit the value type {repr vt}")
+  return .int n
+
 /-! ## Expressions, designators, quantifiers and types -/
 
 mutual
 
 def Expr.denote : Expr → Ctx → ExprM Value
-  | .integerConst n, ctx => do
-    unless ctx.cfg.valueType.fits n do
-      throw (.static s!"{n} does not fit the value type {repr ctx.cfg.valueType}")
-    return .int n
+  | .integerConst n, ctx => literal ctx.cfg.valueType n
   | .designator d, ctx => do (← d.denote ctx).readDefined
   | .call f [.designator d], ctx => do
     let v ← d.denote ctx
@@ -258,6 +260,7 @@ def Expr.denote : Expr → Ctx → ExprM Value
     | "->" => if ← (e₁.denote ctx).asBool then return .bool (← (e₂.denote ctx).asBool) else return .bool true
     | _ => evalBinop ctx.cfg.valueType op (← e₁.denote ctx) (← e₂.denote ctx)
   | .negation e, ctx => do return .bool !(← (e.denote ctx).asBool)
+  | .unaryMinus (.integerConst n), ctx => literal ctx.cfg.valueType (-n)
   | .unaryMinus e, ctx => do checkOverflow ctx.cfg.valueType "negation" (-(← (← e.denote ctx).asInt))
   | .conditional c e₁ e₂, ctx => do
     if ← (c.denote ctx).asBool then e₁.denote ctx else e₂.denote ctx
