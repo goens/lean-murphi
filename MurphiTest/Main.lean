@@ -69,6 +69,7 @@ def errorText : RuntimeErr → String
   | .divisionByZero => "division by zero"
   | .modulusByZero => "modulus by zero"
   | .forStepZero => "infinite loop due to step being 0"
+  | .forStepWrongDirection => "infinite loop due to step being in the wrong direction"
   | .missingReturn => "reached without returning"
 
 def errOutcome : Err → Outcome

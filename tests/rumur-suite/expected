@@ -174,10 +174,10 @@ for-step-0              reject
 for-step-0-dynamic      error infinite loop due to step being 0
   lean skip -- unimplemented (put)
 for-step-1              reject
-  lean ok 2 -- no well-formedness pass yet: a constant step in the wrong direction is accepted
+  lean error infinite loop due to step being in the wrong direction -- no well-formedness pass yet: a constant step going the wrong way is an error only when the loop runs
 for-step-neg            ok 2
 for-step-neg-1          reject
-  lean ok 2 -- no well-formedness pass yet: a constant step in the wrong direction is accepted
+  lean error infinite loop due to step being in the wrong direction -- no well-formedness pass yet: a constant step going the wrong way is an error only when the loop runs
 for-step-neg-overflow   ok 2
 for-step-neg-overflow2  ok 2
 for-variants            ok 1

@@ -20,6 +20,8 @@ clear                   ok 1
 compare-undefined       error read of undefined value
 counter                 ok 4
 counter-overflow        error out-of-range value
+for-default-step-down   ok 1
+for-step-wrong-direction error infinite loop due to step being in the wrong direction
 function-writes-global  ok 2
   lean reject -- functions with side effects are outside the fragment
 int-auto-int8-no-underflow ok 1

@@ -199,12 +199,16 @@ def evalBinop (vt : ValueType) (op : BinOp) (v w : Value) : Except Err Value := 
   | _ => throw (.static s!"unknown binary operator {op}")
 
 /-- `for x := lo to hi by step`: the values lo, lo+step, ... up to hi
-(down to hi if step is negative). -/
-def rangeValues (lo hi step : Int) : Except Err (List Value) :=
+(down to hi if step is negative). As in rumur, the step defaults to 1, or to -1
+if `hi < lo`, and a step going away from `hi` is an error. -/
+def rangeValues (lo hi : Int) (step? : Option Int) : Except Err (List Value) :=
+  let step := step?.getD (if hi ≥ lo then 1 else -1)
   if step == 0 then throw (.runtime .forStepZero)
+  else if (lo < hi && step < 0) || (hi < lo && step > 0) then
+    throw (.runtime .forStepWrongDirection)
   else
     let dist := if step > 0 then hi - lo else lo - hi
-    let n := if dist < 0 then 0 else (dist / step.natAbs + 1).toNat
+    let n := (dist / step.natAbs + 1).toNat
     pure <| (List.range n).map fun (k : Nat) => .int (lo + k * step)
 
 /-- Out-of-range array indices are runtime errors. -/
@@ -319,9 +323,9 @@ def Quantifier.denote : Quantifier → Ctx → ExprM (ID × List Value)
   | .assign x lo hi step, ctx => do
     let lo ← (← lo.denote ctx).asInt
     let hi ← (← hi.denote ctx).asInt
-    let step ← match step with
-      | none => pure 1
-      | some e => do (← e.denote ctx).asInt
+    let step : Option Int ← match step with
+      | none => pure none
+      | some e => some <$> (← e.denote ctx).asInt
     return (x, ← rangeValues lo hi step)
 
 /-- Bounds of subranges are constant expressions, so they are evaluated without

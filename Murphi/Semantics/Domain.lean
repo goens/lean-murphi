@@ -63,6 +63,8 @@ inductive RuntimeErr
   | divisionByZero
   | modulusByZero
   | forStepZero
+  /-- A `for` loop whose step goes away from its upper bound. -/
+  | forStepWrongDirection
   /-- A function ended without a `return`. -/
   | missingReturn
   deriving Repr, DecidableEq, Inhabited
@@ -310,6 +312,7 @@ def RuntimeErr.toString : RuntimeErr → String
   | .divisionByZero => "division by zero"
   | .modulusByZero => "modulus by zero"
   | .forStepZero => "for loop with step 0"
+  | .forStepWrongDirection => "for loop with a step going away from its upper bound"
   | .missingReturn => "function ended without returning a value"
 
 def Err.toString : Err → String
