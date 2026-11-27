@@ -41,11 +41,11 @@ Choices made where Murphi's documentation is silent or where we model a fragment
 * `var` parameters are passed by reference (as aliases of the caller's
   location). Value parameters are read-only inside the callee.
 * Rumur does not bound `while` loops (unlike CMurphi's `-loopmax`). To keep the
-  semantics total, a loop running for more than `Ctx.loopFuel` iterations fails
+  semantics total, a loop running for more than `Config.loopFuel` iterations fails
   with `Err.outOfFuel`, like calls nested deeper than `Config.depth`.
 * `put` statements have no effect, except that evaluating their argument can
   fail.
-* Integers are bounded by the C type rumur uses for values (`Ctx.valueType`,
+* Integers are bounded by the C type rumur uses for values (`Config.valueType`,
   rumur's `--value-type`). Every arithmetic result must fit it, intermediate
   ones included, or it is a runtime error. Range checks happen on assignment
   and parameter passing. `/` and `%` round toward zero, as in C. A literal that
@@ -119,14 +119,25 @@ def ValueType.bounds : ValueType → Int × Int
 def ValueType.fits (vt : ValueType) (n : Int) : Bool :=
   vt.bounds.1 ≤ n && n ≤ vt.bounds.2
 
-/-- Static environment: the bindings, types and procedures in scope. Lists are
-searched front to back, so newer bindings shadow older ones. -/
+/-- Parameters of the semantics: rumur's value type, and bounds for the parts
+that rumur leaves unbounded. Exceeding the bounds fails with `Err.outOfFuel`. -/
+structure Config where
+  /-- Maximal number of iterations of a `while` loop. -/
+  loopFuel : Nat := 1000
+  /-- Maximal depth of procedure and function calls. -/
+  depth : Nat := 256
+  /-- Rumur's `--value-type`. Its default, `auto`, is not mirrored yet. -/
+  valueType : ValueType := .int64
+  deriving Inhabited
+
+/-- Static environment: the bindings, types and procedures in scope, and the
+configuration, which is the same throughout a program. Lists are searched front
+to back, so newer bindings shadow older ones. -/
 structure Ctx where
   names : List (ID × Binding) := [("true", .val (.bool true)), ("false", .val (.bool false))]
   types : List (ID × Ty) := [("boolean", .bool)]
   procs : List (ID × ProcSem) := []
-  loopFuel : Nat := 1000
-  valueType : ValueType := .int64
+  cfg : Config := {}
   deriving Inhabited
 
 namespace Ctx
@@ -225,8 +236,8 @@ mutual
 
 def Expr.denote : Expr → Ctx → ExprM Value
   | .integerConst n, ctx => do
-    unless ctx.valueType.fits n do
-      throw (.static s!"{n} does not fit the value type {repr ctx.valueType}")
+    unless ctx.cfg.valueType.fits n do
+      throw (.static s!"{n} does not fit the value type {repr ctx.cfg.valueType}")
     return .int n
   | .designator d, ctx => do (← d.denote ctx).readDefined
   | .call f [.designator d], ctx => do
@@ -245,7 +256,7 @@ def Expr.denote : Expr → Ctx → ExprM Value
     | "&" => if ← (e₁.denote ctx).asBool then return .bool (← (e₂.denote ctx).asBool) else return .bool false
     | "|" => if ← (e₁.denote ctx).asBool then return .bool true else return .bool (← (e₂.denote ctx).asBool)
     | "->" => if ← (e₁.denote ctx).asBool then return .bool (← (e₂.denote ctx).asBool) else return .bool true
-    | _ => evalBinop ctx.valueType op (← e₁.denote ctx) (← e₂.denote ctx)
+    | _ => evalBinop ctx.cfg.valueType op (← e₁.denote ctx) (← e₂.denote ctx)
   | .negation e, ctx => do return .bool !(← (e.denote ctx).asBool)
   | .conditional c e₁ e₂, ctx => do
     if ← (c.denote ctx).asBool then e₁.denote ctx else e₂.denote ctx
@@ -417,7 +428,7 @@ def Statement.denote : Statement → Ctx → StmtM Unit
     let (x, vs) ← q.denote ctx
     vs.forM fun v => Statement.denoteList body (ctx.bindVal x v)
   | .whilestmt c body, ctx =>
-    whileLoop (evalCond c ctx) (Statement.denoteList body ctx) ctx.loopFuel
+    whileLoop (evalCond c ctx) (Statement.denoteList body ctx) ctx.cfg.loopFuel
   | .aliasstmt as body, ctx => do
     Statement.denoteList body (← bindAliases as ctx)
   | .proccall p args, ctx => callProcedure ctx p args
