@@ -2,7 +2,6 @@
 
 - Add operator precedence to EDSL
 - Add EDSL expansions (`macro_rules`) for syntax that is declared but never expanded:
-  - `forall … endforall` and `exists … endexists` expressions
   - `procedure` declarations
   - procedure call statements `p(args)`
   - `clear`, `switch` and `put` statements

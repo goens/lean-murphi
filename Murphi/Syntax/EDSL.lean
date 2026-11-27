@@ -387,6 +387,8 @@ macro_rules
   | `(mur_expr| $x = $y) => `(Murphi.Expr.binop "=" [murϕ_expr| $x] [murϕ_expr| $y])
   | `(mur_expr| $x != $y) => `(Murphi.Expr.binop "!=" [murϕ_expr| $x] [murϕ_expr| $y])
   | `(mur_expr| !$x) => `(Murphi.Expr.negation [murϕ_expr| $x])
+  | `(mur_expr| forall $q do $e endforall) => `(Murphi.Expr.universal [murϕ_quantifier| $q] [murϕ_expr| $e])
+  | `(mur_expr| exists $q do $e endexists) => `(Murphi.Expr.existential [murϕ_quantifier| $q] [murϕ_expr| $e])
   | `(mur_expr| ($e:mur_expr)) => `([murϕ_expr| $e])
   | `(mur_expr| $x:designator ) => `(Murphi.Expr.designator [murϕ_designator| $x])
   | `(mur_expr| $x:num ) => `(Murphi.Expr.integerConst $x)
