@@ -14,7 +14,10 @@ The models in `tests/rumur`, and a copy of rumur's own test suite in
   give the outcomes in the file `expected` of each directory: rumur's outcome,
   followed by an indented `lean` line with a reason where the semantics differs
   or cannot read the model yet. `lake test -- --update` rewrites rumur's outcomes
-  from an actual run.
+  from an actual run. For models with scalarsets, rumur's outcome is the one
+  with `--symmetry-reduction off`, as the semantics has no symmetry reduction;
+  rumur with symmetry reduction must then give the same result, with any number
+  of states.
 
 The copy of rumur's suite is of rumur commit `903a90cc` (the `.m` files of
 `rumur/tests`, unchanged). `DIFFERENCES.md` lists the accepted differences from

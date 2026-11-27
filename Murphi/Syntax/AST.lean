@@ -17,6 +17,7 @@ inductive TypeExpr
   | enum : List ID → TypeExpr
   | record : List Decl → TypeExpr -- Note: this is more premissive than the grammar, should be ok though
   | array : TypeExpr → TypeExpr → TypeExpr
+  | scalarset : Expr → TypeExpr
   deriving Inhabited
 
 inductive Formal

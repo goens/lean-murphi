@@ -65,6 +65,7 @@ def TypeExpr.calls : TypeExpr → List ID
   | .integerSubrange lo hi => lo.calls ++ hi.calls
   | .record ds => Decl.callsList ds
   | .array i e => i.calls ++ e.calls
+  | .scalarset n => n.calls
 
 def Decl.calls : Decl → List ID
   | .const _ e => e.calls

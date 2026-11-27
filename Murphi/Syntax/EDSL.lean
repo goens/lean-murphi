@@ -112,6 +112,7 @@ syntax mur_expr ".." mur_expr : type_expr
 syntax "enum" "{" paramident,+ "}" : type_expr
 syntax "record" sepBy(var_decl,";",";",allowTrailingSep) patternIgnore("endrecord" <|> "end") : type_expr
 syntax "array" "[" type_expr "]" "of" type_expr : type_expr
+syntax "scalarset" "(" mur_expr ")" : type_expr
 syntax (name := vardecl) paramident,+ ":" type_expr : var_decl
 syntax (name := constdecl) paramident ":" mur_expr : const_decl
 syntax (name := typedecl) paramident ":" type_expr : type_decl
@@ -356,6 +357,7 @@ macro_rules
   | `(type_expr| enum { $[$ids],*} ) => do `(TypeExpr.enum $(← mapSyntaxArray ids expandParamIdent))
   | `(type_expr| record $[$decls];* end ) => do `(TypeExpr.record $(← foldlSyntaxArrayJoin decls λ d => `([murϕ_var_decl| $d]) ) )
   | `(type_expr| array[$t₁] of $t₂) => do `(TypeExpr.array [murϕ_type_expr| $t₁] [murϕ_type_expr| $t₂])
+  | `(type_expr| scalarset($n)) => `(TypeExpr.scalarset [murϕ_expr| $n])
 
 
 macro_rules

@@ -32,6 +32,8 @@ inductive Value
   | bool : Bool → Value
   | int : Int → Value
   | enum : ID → Value
+  /-- A value of a scalarset, `0` up to its bound (exclusive), as in rumur. -/
+  | scalar : Nat → Value
   | record : List (ID × Value) → Value
   | array : List (Value × Value) → Value
   deriving Repr, Inhabited
@@ -42,6 +44,9 @@ inductive Ty
   | bool
   | range : Int → Int → Ty
   | enum : List ID → Ty
+  /-- A scalarset with a given bound. Its values can only be compared with `=`
+  and `!=`; like enumeration constants, they do not carry their type. -/
+  | scalarset : Nat → Ty
   | record : List (ID × Ty) → Ty
   | array : Ty → Ty → Ty
   deriving Repr, Inhabited
@@ -115,6 +120,7 @@ def Value.decEq (a b : Value) : Decidable (a = b) :=
     | .bool x, .bool y, _ => decidable_of_iff (x = y) (by simp)
     | .int x, .int y, _ => decidable_of_iff (x = y) (by simp)
     | .enum x, .enum y, _ => decidable_of_iff (x = y) (by simp)
+    | .scalar x, .scalar y, _ => decidable_of_iff (x = y) (by simp)
     | .record fs, .record gs, _ =>
       have := Value.decEqFields fs gs
       decidable_of_iff (fs = gs) (by simp)
@@ -151,7 +157,7 @@ def Value.isUndef : Value → Bool
   | _ => false
 
 def Value.isScalar : Value → Bool
-  | .bool _ | .int _ | .enum _ => true
+  | .bool _ | .int _ | .enum _ | .scalar _ => true
   | _ => false
 
 /-- Reading an undefined scalar is an error, as in rumur. Compound values may
@@ -206,6 +212,7 @@ def Ty.decEq (a b : Ty) : Decidable (a = b) :=
     | .bool, .bool, _ => isTrue rfl
     | .range lo hi, .range lo' hi', _ => decidable_of_iff (lo = lo' ∧ hi = hi') (by simp)
     | .enum cs, .enum cs', _ => decidable_of_iff (cs = cs') (by simp)
+    | .scalarset n, .scalarset n', _ => decidable_of_iff (n = n') (by simp)
     | .record fs, .record gs, _ =>
       have := Ty.decEqFields fs gs
       decidable_of_iff (fs = gs) (by simp)
@@ -234,10 +241,11 @@ def Ty.values : Ty → Option (List Value)
   | .bool => some [.bool false, .bool true]
   | .range lo hi => some <| (List.range (hi - lo + 1).toNat).map fun (k : Nat) => .int (lo + k)
   | .enum cs => some <| cs.map .enum
+  | .scalarset n => some <| (List.range n).map .scalar
   | _ => none
 
 def Ty.isSimple : Ty → Bool
-  | .bool | .range _ _ | .enum _ => true
+  | .bool | .range _ _ | .enum _ | .scalarset _ => true
   | .record _ | .array _ _ => false
 
 mutual
@@ -278,13 +286,15 @@ mutual
 runtime error (this is how Murphi reports out-of-range assignments); values of the
 wrong shape are a static error. Undefined scalars belong to every scalar type. -/
 def Ty.check : Ty → Value → Except Err Unit
-  | .bool, .undef | .range _ _, .undef | .enum _, .undef => pure ()
+  | .bool, .undef | .range _ _, .undef | .enum _, .undef | .scalarset _, .undef => pure ()
   | .bool, .bool _ => pure ()
   | .range lo hi, .int n =>
     if lo ≤ n ∧ n ≤ hi then pure ()
     else throw (.runtime (.outOfRange n lo hi))
   | .enum cs, .enum c =>
     if cs.contains c then pure () else throw (.static s!"{c} is not a constant of enum {cs}")
+  | .scalarset n, .scalar i =>
+    if i < n then pure () else throw (.static s!"{i} is not a value of scalarset({n})")
   | .record fts, .record fvs => Ty.checkFields fts fvs
   | .array i e, .array es =>
     if (i.values.getD []) == es.map (·.1) then Ty.checkElems e es

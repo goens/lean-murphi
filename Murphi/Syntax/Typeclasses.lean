@@ -44,6 +44,9 @@ def TypeExpr.decEq (a b : TypeExpr) : Decidable (a = b) :=
     | .array i e, .array i' e', _ =>
       have := TypeExpr.decEq i i'; have := TypeExpr.decEq e e'
       decidable_of_iff (i = i' ∧ e = e') (by simp)
+    | .scalarset n, .scalarset n', _ =>
+      have := Expr.decEq n n'
+      decidable_of_iff (n = n') (by simp)
   | isFalse h => isFalse fun e => h (e ▸ rfl)
 termination_by structural a
 

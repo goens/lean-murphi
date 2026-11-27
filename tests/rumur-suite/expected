@@ -1,5 +1,5 @@
-193                     ok 13
-  lean skip -- unimplemented (scalarset)
+193                     ok 80
+  lean skip -- unimplemented (optional semicolons)
 alias-and-field         ok 2
 alias-in-bound          ok 3
 alias-in-bound2         ok 2
@@ -313,17 +313,11 @@ ruleset-trace           error Assertion failed: failed assertion
 ruleset-trace2          error Assertion failed: failed assertion
 ruleset-trace3          error Assertion failed: failed assertion
 scalarset-cex           error invariant failed
-  lean skip -- unimplemented (scalarset)
 scalarset-put           ok 2
-  lean skip -- unimplemented (scalarset)
 scalarset-schedules-off error invariant failed
-  lean skip -- unimplemented (scalarset)
 scalarset-schedules-off-2 error invariant failed
-  lean skip -- unimplemented (scalarset)
-scalarset-trivial       ok 1
-  lean skip -- unimplemented (scalarset)
+scalarset-trivial       ok 2
 scalarset-undefined     error read of undefined value
-  lean skip -- unimplemented (scalarset)
 section-order           ok 2
   lean skip -- unimplemented (declarations, procedures and rules in any order)
 section-order10         ok 2
@@ -433,8 +427,7 @@ smt-sub                 error read of undefined value
 smt-typedecl-boolean    error read of undefined value
 smt-typeexprid          error read of undefined value
 smt-typeexprid2         error read of undefined value
-state-reorder           ok 22
-  lean skip -- unimplemented (scalarset)
+state-reorder           ok 2048
 string-escape1          reject
   lean skip -- unimplemented (escapes in strings)
 string-escape2          ok 2

@@ -59,6 +59,7 @@ return-bare-in-rule     ok 2
 return-value-in-procedure reject
   lean error deadlock -- no well-formedness pass yet: the return is never executed
 return-value-in-rule    reject
+scalarset-symmetry      ok 8
 selectors               ok 2
 undefine-dedup          ok 3
 undefined-read          error read of undefined value

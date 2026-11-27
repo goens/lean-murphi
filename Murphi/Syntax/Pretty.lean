@@ -30,6 +30,7 @@ private partial def typeExprFmt : TypeExpr → Format
   | .enum ids => "enum {" ++ sep ", " (ids.map .text) ++ "}"
   | .record decls => "record" ++ block (decls.map declFmt) ++ br ++ "end"
   | .array index elem => "array [" ++ typeExprFmt index ++ "] of " ++ typeExprFmt elem
+  | .scalarset n => "scalarset(" ++ exprFmt n ++ ")"
 
 /-- A declaration without its section keyword. -/
 private partial def declFmt : Decl → Format

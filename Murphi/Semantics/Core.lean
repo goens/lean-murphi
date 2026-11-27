@@ -340,6 +340,10 @@ def TypeExpr.denote : TypeExpr → Ctx → Except Err Ty
     let idx ← idx.denote ctx
     unless idx.isSimple do throw (.static "array index type must be simple")
     return .array idx (← elem.denote ctx)
+  | .scalarset n, ctx => do
+    let n ← (← (n.denote ctx).run #[]).asInt
+    unless 0 < n do throw (.static "bound of scalarset is not positive")
+    return .scalarset n.toNat
 
 def evalFields : List Decl → Ctx → Except Err (List (ID × Ty))
   | [], _ => pure []

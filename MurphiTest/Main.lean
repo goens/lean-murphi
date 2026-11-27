@@ -20,7 +20,10 @@ state-reorder           skip -- only meaningful in rumur's debug mode
 ```
 
 The first line of a model is rumur's outcome, read from the output of the
-generated checker. An indented `lean` line follows where the semantics is
+generated checker. For models that mention scalarsets, it is the outcome with
+`--symmetry-reduction off`, as the semantics has no symmetry reduction; rumur
+with symmetry reduction must then give the same result, with any number of
+states. An indented `lean` line follows where the semantics is
 expected to differ, with the reason, or `lean skip` where it cannot read the
 model. Without one, the semantics must agree with rumur. A `lean` line that no
 longer applies, because the semantics agrees with rumur or can read a model it
@@ -50,6 +53,11 @@ def Outcome.toString : Outcome → String
   | .ok n => s!"ok {n}"
   | .error msg => s!"error {msg}"
   | .inconclusive why => s!"inconclusive {why}"
+
+/-- Whether two outcomes agree up to the number of states. -/
+def Outcome.sameResult : Outcome → Outcome → Bool
+  | .ok _, .ok _ => true
+  | o, o' => o == o'
 
 def Outcome.parse (s : String) : Option Outcome :=
   match s.splitOn " " with
@@ -235,7 +243,7 @@ def settings (st : Settings) : List String → Except String Settings
   | "--deadlock-detection" :: "stuttering" :: fs => settings { st with deadlock := true } fs
   -- Flags that only change how the checker runs.
   | "--threads" :: _ :: fs | "--counterexample-trace" :: _ :: fs | "--sandbox" :: _ :: fs
-  | "--pack-state" :: _ :: fs => settings st fs
+  | "--pack-state" :: _ :: fs | "--scalarset-schedules" :: _ :: fs => settings st fs
   | "--deadlock-detection" :: m :: _ => throw s!"--deadlock-detection {m} is not supported"
   | f :: fs =>
     match dropPrefix? f "--value-type=" with
@@ -303,7 +311,15 @@ def runTest (tools : Tools) (f : MurphiFile) (expect : Option Expect) : IO Resul
   if let some { rumur := .error reason, .. } := expect then return { status := .skip reason }
   let contents ← IO.FS.readFile f.path
   let flags := quoted ((header contents "rumur_flags").getD "")
-  let got ← runRumur tools f.path flags
+  -- The semantics has no symmetry reduction, so with scalarsets it is compared
+  -- with rumur without it; with it, rumur must still find the same result.
+  let usesScalarset := (contents.toLower.splitOn "scalarset").length > 1
+  let got ← runRumur tools f.path (if usesScalarset then flags ++ ["--symmetry-reduction", "off"] else flags)
+  if usesScalarset then
+    let reduced ← runRumur tools f.path flags
+    unless reduced.sameResult got do
+      return { status := .fail s!"rumur with symmetry reduction: {reduced.toString}; without: {got.toString}",
+               rumur := got }
   let some e := expect | return { status := .fail "no expectation (run with --update)", rumur := got }
   let .ok want := e.rumur | unreachable!
   if got != want then

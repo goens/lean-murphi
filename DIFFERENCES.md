@@ -16,9 +16,10 @@ This file documents differences in the supported fragment for both cases.
   those before the rules. Rumur allows them in any order, and functions in
   rulesets.
 - Unsupported features:
-  - From Murphi: `scalarset`, empty statement lists (`if c then end`), a
-    negation as the operand of a comparison (`x = !y`), and functions with side
-    effects.
+  - From Murphi: empty statement lists (`if c then end`), a negation as the
+    operand of a comparison (`x = !y`), and functions with side effects.
+- There is no symmetry reduction for scalarsets, so the number of states is the
+  one rumur reports with `--symmetry-reduction off`.
   - From rumur's extensions: `cover`, `liveness`, bitwise operators and shifts,
     octal literals, `undefined` as an expression, unicode operators, smart
     quotes, escapes in strings, several names in one constant or type
