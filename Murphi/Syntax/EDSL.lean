@@ -427,7 +427,15 @@ macro_rules
         `(Designator.mk $(quote name.toString) $(quote namesStxList))
   | `(designator| $x:paramident ) => do `(Designator.mk $(← expandParamIdent x) [])
   | `(designator| $d:designator [$e:mur_expr] ) => `(Designator.cons [murϕ_designator| $d] $ Sum.inr [murϕ_expr| $e])
-  | `(designator| $d:designator.$x:paramident ) => do `(Designator.cons [murϕ_designator| $d] $ Sum.inl $(← expandParamIdent x))
+  | `(designator| $d:designator.$x:paramident ) => do
+    match x with
+    -- `a[i].b.c` is read as `a[i]` followed by the single identifier `b.c`.
+    | `(paramident| $i:ident) => do
+      let init : Term ← `([murϕ_designator| $d])
+      let des : Term ← i.getId.components.foldlM (init := init) fun des f =>
+        `(Designator.cons $des $ Sum.inl $(quote f.toString))
+      return des
+    | _ => `(Designator.cons [murϕ_designator| $d] $ Sum.inl $(← expandParamIdent x))
 
 macro_rules
   | `(mur_statement| $x:designator := $y ) => `(Statement.assignment [murϕ_designator| $x] [murϕ_expr| $y])
