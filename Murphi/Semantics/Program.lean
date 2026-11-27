@@ -102,6 +102,9 @@ def Rule.denote (globals : Nat) (init : Store) :
       Rule.denoteList globals init rs (ctx.bindVals bs') (do return (← pre).bindVals bs') (bs ++ bs')
     return insts.foldl (· ++ ·) {}
   | .aliasrule as rs, ctx, pre, bs =>
+    -- Quantifier bounds may use aliases of constants. Aliases that need the
+    -- state are bound only when the rules are applied.
+    let ctx := as.foldl (fun ctx a => ((bindAliases [a] ctx).run init).toOption.getD ctx) ctx
     Rule.denoteList globals init rs ctx (do bindAliases as (← pre)) bs
 termination_by structural r => r
 

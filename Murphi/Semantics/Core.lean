@@ -450,6 +450,9 @@ def Statement.denote : Statement → Ctx → StmtM Unit
   | .errorstmt msg, _ => throw (.err (.runtime (.error msg)))
   | .assertstmt e msg, ctx => do
     unless ← evalCond e ctx do throw (.err (.runtime (.assertion msg)))
+  | .putstmtexp (.designator d), ctx => do
+    -- As in rumur, a designator is printed without reading it, so it may be undefined.
+    if (← locate? d ctx).isNone then discard <| (Expr.designator d).denote ctx
   | .putstmtexp e, ctx => do
     let _ ← e.denote ctx
   | .putstmtstr _, _ => pure ()
