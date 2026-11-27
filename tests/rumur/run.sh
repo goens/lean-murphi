@@ -5,6 +5,12 @@
 #   -- rumur_exit_code: N                  expected exit code of rumur (default 0)
 #   -- checker_exit_code: N                expected exit code of the checker (default 0)
 #   -- checker_output: re.compile(r'RE')   RE (grep -E) must match the checker output
+# and, specific to this suite:
+#   -- rumur_pure: ['f', 'g']              functions rumur considers side-effect free
+#   -- rumur_impure: ['h']                 functions rumur does not
+# Rumur's purity analysis (`Function::is_pure`) is visible in the generated C,
+# where it marks pure functions `__attribute__((pure))`. It does so only for
+# functions with a simple return type, so only those can be tested.
 #
 # Usage: tests/rumur/run.sh [test.m ...]   (default: all tests in this directory)
 # Environment: RUMUR (rumur binary), CC (C compiler).
@@ -21,6 +27,20 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
 header() { sed -n "s/^-- $1: *//p" "$2" | head -n 1; }
+names() { header "$1" "$2" | grep -o "'[^']*'" | tr -d "'"; }
+
+# Print the first mismatch between the purity headers of $1 and the C file $2.
+purity_errors() {
+  local f
+  for f in $(names rumur_pure "$1"); do
+    grep -qF "static __attribute__((pure)) value_t ru_$f(" "$2" ||
+      { echo "$f is not marked pure"; return; }
+  done
+  for f in $(names rumur_impure "$1"); do
+    grep -qF "static value_t ru_$f(" "$2" ||
+      { echo "$f is marked pure (or is not a function with a simple return type)"; return; }
+  done
+}
 
 if [ $# -eq 0 ]; then set -- "$dir"/*.m; fi
 
@@ -28,7 +48,7 @@ pass=0
 fail=0
 for test in "$@"; do
   name=$(basename "$test" .m)
-  mapfile -t flags < <(header rumur_flags "$test" | grep -o "'[^']*'" | tr -d "'")
+  mapfile -t flags < <(names rumur_flags "$test")
   want_rumur=$(header rumur_exit_code "$test")
   want_checker=$(header checker_exit_code "$test")
   want_output=$(header checker_output "$test" | sed -n "s/^re\.compile(r'\(.*\)')$/\1/p")
@@ -40,8 +60,11 @@ for test in "$@"; do
   if [ "$got" -ne "${want_rumur:-0}" ]; then
     error="rumur exited with $got, expected ${want_rumur:-0}"
   elif [ "$got" -eq 0 ]; then
+    error=$(purity_errors "$test" "$tmp/$name.c")
     log="$tmp/$name.cc"
-    if ! "$CC" "${cflags[@]}" "$tmp/$name.c" -o "$tmp/$name" -lpthread >"$log" 2>&1; then
+    if [ -n "$error" ]; then
+      log=/dev/null
+    elif ! "$CC" "${cflags[@]}" "$tmp/$name.c" -o "$tmp/$name" -lpthread >"$log" 2>&1; then
       error="C compilation failed"
     else
       log="$tmp/$name.out"
