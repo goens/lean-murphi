@@ -2,6 +2,7 @@ import MurphiTest.Programs
 import MurphiTest.Domain
 import MurphiTest.EDSL
 import MurphiTest.Semantics
+import MurphiTest.Roundtrip
 import Murphi.Check.Explore
 
 /-!

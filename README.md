@@ -29,4 +29,6 @@ git clone https://github.com/Smattr/rumur
 cmake -S rumur -B rumur/build && cmake --build rumur/build
 ```
 
-Without rumur, `lake test` only builds the Lean tests.
+Without rumur, `lake test` only builds the Lean tests. These include a round
+trip of the EDSL and the pretty printer (`MurphiTest/Roundtrip.lean`): every
+model that the EDSL reads must read back as the same program after printing.

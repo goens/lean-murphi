@@ -302,5 +302,6 @@ instance : DecidableEq Quantifier := Quantifier.decEq
 instance : DecidableEq Statement := Statement.decEq
 instance : DecidableEq Alias := Alias.decEq
 instance : DecidableEq Rule := Rule.decEq
+deriving instance DecidableEq for Program
 
 end Murphi

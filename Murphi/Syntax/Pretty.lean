@@ -1,205 +1,200 @@
 import Murphi.Syntax.AST
 
+open Std (Format)
+
 namespace Murphi
 
-def indent : Nat → String
-  | Nat.zero => ""
-  | Nat.succ n => "  " ++ indent n
+/-- A line break that a `group` never turns into a space. -/
+private def br : Format := .text "\n"
+
+private def sep (s : String) (fs : List Format) : Format := Format.joinSep fs (.text s)
+
+/-- Statements or declarations, one per line, each followed by `;`. -/
+private def block (fs : List Format) : Format :=
+  .nest 2 (.join (fs.map (br ++ · ++ ";")))
+
+/-- The precedence of a binary operator and of its operands, as in `EDSL.lean`. -/
+private def binopPrec : BinOp → Nat × Nat × Nat
+  | "*" | "/" | "%" => (80, 80, 81)
+  | "+" | "-" => (70, 70, 71)
+  | "<" | "<=" | ">" | ">=" | "=" | "!=" => (60, 61, 61)
+  | "&" => (40, 40, 41)
+  | "|" => (30, 30, 31)
+  | "->" => (20, 21, 21)
+  | _ => (0, max_prec, max_prec)
 
 mutual
-private partial def typeExprToString : TypeExpr → String
-  | .previouslyDefined id => s!"{id}"
-  | .integerSubrange startexp endexp => exprToString startexp ++ " .. " ++ exprToString endexp
-  | .enum ids => "enum {" ++ (", ".intercalate ids) ++ "}"
-  | .record decls => "record\n" ++
-    (String.join (( decls.map declToString ).map fun str => (String.join ["  ", str, ";\n"] ) )) -- (";\n".intercalate $ decls.map declToString)
-    ++ "end"
-  | .array ty₁ ty₂ => "array [" ++ typeExprToString ty₁ ++ "] of " ++ typeExprToString ty₂
+private partial def typeExprFmt : TypeExpr → Format
+  | .previouslyDefined id => id
+  | .integerSubrange lo hi => exprFmt lo ++ " .. " ++ exprFmt hi
+  | .enum ids => "enum {" ++ sep ", " (ids.map .text) ++ "}"
+  | .record decls => "record" ++ block (decls.map declFmt) ++ br ++ "end"
+  | .array index elem => "array [" ++ typeExprFmt index ++ "] of " ++ typeExprFmt elem
 
-private partial def declToString : Decl → String
-  | .const id expr => s!"{id} : " ++ exprToString expr
-  | .type  id typeexpr => s!"{id} : " ++ typeExprToString typeexpr
-  | .var  ids typeexpr => (",".intercalate ids) ++ " : " ++ typeExprToString typeexpr
+/-- A declaration without its section keyword. -/
+private partial def declFmt : Decl → Format
+  | .const id e => id ++ " : " ++ exprFmt e
+  | .type id t => id ++ " : " ++ typeExprFmt t
+  | .var ids t => sep ", " (ids.map .text) ++ " : " ++ typeExprFmt t
 
+/-- An expression in a context that requires precedence `prec`. -/
+private partial def exprFmt (e : Expr) (prec : Nat := 0) : Format :=
+  let parenIf (p : Nat) (f : Format) : Format := if p < prec then "(" ++ f ++ ")" else f
+  match e with
+  | .designator d => designatorFmt d
+  | .integerConst i =>
+    if i < 0 then exprFmt (.unaryMinus (.integerConst (-i))) prec else toString i
+  | .call id args => id ++ "(" ++ sep ", " (args.map (exprFmt ·)) ++ ")"
+  | .universal q body => "forall " ++ quantifierFmt q ++ " do " ++ exprFmt body ++ " end"
+  | .existential q body => "exists " ++ quantifierFmt q ++ " do " ++ exprFmt body ++ " end"
+  | .binop op lhs rhs =>
+    let (p, lp, rp) := binopPrec op
+    parenIf p (exprFmt lhs lp ++ s!" {op} " ++ exprFmt rhs rp)
+  | .negation e => parenIf 50 ("!" ++ exprFmt e 50)
+  | .unaryMinus e =>
+    let f := exprFmt e 81
+    -- `--` would start a comment.
+    if f.pretty.startsWith "-" then "-(" ++ f ++ ")" else "-" ++ f
+  | .conditional c t f =>
+    parenIf 10 (exprFmt c 11 ++ " ? " ++ exprFmt t ++ " : " ++ exprFmt f 11)
 
-private partial def exprToString : Expr → String
-  | .designator des => designatorToString des
-  | .integerConst i => i.repr
-  | .call id actuals => s!"{id}(" ++ ", ".intercalate (actuals.map exprToString) ++ ")"
-  | .universal quant doexp => "forall " ++ quantifierToString quant ++ " do " ++ exprToString doexp ++ " endforall"
-  | .existential quant doexp => "exists " ++ quantifierToString quant ++ " do " ++ exprToString doexp ++ " endexists"
-  | .binop op lhs rhs => "(" ++ exprToString lhs ++ s!" {op} " ++ exprToString rhs ++ ")"
-  | .negation exp => "!(" ++ exprToString exp ++ ")"
-  | .unaryMinus exp => "-(" ++ exprToString exp ++ ")"
-  | .conditional cond thenexp elseexp => exprToString cond ++ " ? " ++ exprToString thenexp ++ " : " ++ exprToString elseexp
+private partial def designatorFmt : Designator → Format
+  | .mk id sels => .join (.text id :: sels.map fun
+    | .inl field => "." ++ field
+    | .inr index => "[" ++ exprFmt index ++ "]")
 
-private partial def formalToString : Formal → String
-  | .mk var ids type => (if var then "var " else "") ++ ", ".intercalate ids ++ " : " ++ typeExprToString type
-
-private partial def procDeclToString (inputProcDecl : ProcDecl) : String :=
-  let indentationLevel : Nat := 1
-  let recCall := statementToString (indentationLevel := indentationLevel + 1)
-  match inputProcDecl with
-  | .procedure id formals decls statements => s!"procedure {id} (" ++ "; ".intercalate (formals.map formalToString) ++ ");\n"
-    ++ "\n".intercalate (decls.map declToString) ++ "begin\n" ++ ";\n".intercalate (statements.map recCall)
-    ++ ";\n end;"
-  | .function id formals type decls statements => s!"function {id} (\n  " ++ ";\n  ".intercalate (formals.map formalToString) ++ "\n)"
-    ++ " : " ++ typeExprToString type ++ ";\n" ++
-    -- Function Variables, Syntax: var <var_name> : <var_type> ;
-    String.join (( decls.map declToString ).map fun str => String.join ["  var ", str, ";\n"] ) -- "\n".intercalate (decls.map declToString)
-    ++ "begin\n"
-    ++ String.join (( statements.map recCall ).map fun str => String.join [(indent indentationLevel), str, ";\n"] )
-    -- ";\n".intercalate (statements.map statementToString)
-    ++ "end"
-
-private partial def designatorToString : Designator → String
-  | .mk id idorexps =>
-    let idOrExpToString : Sum ID Expr → String
-      | .inl id => s!".{id}"
-      | .inr expr => "[ " ++ exprToString expr ++ " ]"
-    id ++ String.join (idorexps.map idOrExpToString)
-
-private partial def quantifierToString : Quantifier → String
-  | .simple id type => s!"{id} : {typeExprToString type}"
-  | .assign id exp toexp byexpOp =>
-    let expS := exprToString exp
-    let toexpS := exprToString toexp
-    let byexpS := match byexpOp with
-      | none => ""
-      | some byexp => "by " ++ exprToString byexp
-    s!"{id} := {expS} to {toexpS} {byexpS}"
-
-private partial def statementToString ( indentationLevel := 0) (inputStatement : Statement)  : String :=
-  let end_indents : String := indent (indentationLevel - 1)
-  let recCall := statementToString (indentationLevel := indentationLevel + 1)
-  match inputStatement with
-  | .assignment des expr => (designatorToString des) ++ " := " ++ (exprToString expr)
-  | .ifstmt cond thenstmts eliflist elsestmts =>
-    let thenS := String.join (( thenstmts.map recCall ).map fun str => String.join [(indent indentationLevel), str, ";\n"] ) --";\n".intercalate $ thenstmts.map recCall
-    let elseS :=
-     if elsestmts.length == 0 then ""
-     else end_indents ++ "else\n" ++
-     String.join (( elsestmts.map recCall ).map fun str => String.join [(indent indentationLevel), str, ";\n"] ) -- ";\n".intercalate (elsestmts.map recCall)
-    let elifS := String.intercalate " " $ eliflist.map λ (elifexp, elifstmts) =>
-      s!"{end_indents}elsif {exprToString elifexp} then\n"
-      ++ String.join (( elifstmts.map recCall ).map fun str => String.join [(indent indentationLevel), str, ";\n"] ) -- ";\n".intercalate (elifstmts.map recCall)
-    s!"if {exprToString cond} then\n" ++ thenS ++ elifS ++ elseS ++ end_indents ++ "end"
-  | .switchstmt exp cases elsestmts =>
-    let casesS := "\n".intercalate $ cases.map
-      λ (exps,stmts) => ",".intercalate (exps.map exprToString) ++ " : "
-        ++ ";\n".intercalate (stmts.map recCall)
-    let elseS := if elsestmts.length == 0 then ""
-        else "else " ++ ";\n".intercalate (elsestmts.map recCall)
-    s!"switch {exprToString exp}{casesS}{elseS}" ++ end_indents ++ "endswitch"
-  | .forstmt quant stmts =>
-    let stmtsS := (String.join (( stmts.map recCall ).map (fun str => String.join [(indent indentationLevel), str, ";\n"]) )) -- ";\n".intercalate (stmts.map recCall)
-    s!"for {quantifierToString quant} do\n{stmtsS}" ++ end_indents ++ "endfor"
-  | .whilestmt cond stmts =>
-    let stmtsS := (String.join (( stmts.map recCall ).map (fun str => String.join [(indent indentationLevel), str, ";\n"]) )) -- ";\n".intercalate (stmts.map recCall)
-    s!"while {exprToString cond} do\n{stmtsS}" ++ end_indents ++ "end"
-  | .aliasstmt aliases stmts =>
-    let stmtsS := (String.join (( stmts.map recCall ).map (fun str => String.join [(indent indentationLevel), str, ";\n"]) )) -- ";\n".intercalate (stmts.map recCall)
-    "alias " ++ ("; ".intercalate $ aliases.map aliasToString) ++ s!" do\n{stmtsS}" ++ end_indents ++ "end"
-  | .proccall id args => s!"{id} (" ++ (", ".intercalate $ args.map exprToString) ++ ")"
-  | .clearstmt des => s!"clear {designatorToString des}"
-  | .errorstmt msg => s!"error \"{msg}\""
-  | .assertstmt exp msg => s!"assert {exprToString exp} \"{msg}\""
-  | .putstmtexp exp => s!"put {exprToString exp}"
-  | .putstmtstr str => s!"put {str}"
-  | .returnstmt opExp => "return " ++ (match opExp with | none => "" | some exp => exprToString exp)
-  | .undefine id => s!"undefine {id}"
-
-private partial def aliasToString : Alias → String
-  | .mk id exp => s!"{id} : {exprToString exp}"
-
-private partial def ruleToString (inputRule : Rule) : String :=
-  let indentationLevel : Nat := 1
-  let recCall := statementToString (indentationLevel := indentationLevel + 1)
-  match inputRule with
-  | .simplerule opName opExp decls stmts =>
-    let stmtsS := String.join (( stmts.map recCall ).map fun str => String.join [(indent ( indentationLevel )), str, ";\n"] ) -- ";\n".intercalate (stmts.map statementToString)
-    let declsS := (String.join (( decls.map declToString ).map (fun str => String.join ["  var ", str, ";\n"]) )) -- String.intercalate ";\n" $ decls.map declToString
-    let nameS := match opName with
-      | none => ""
-      | some name => name
-    let expS := match opExp with
-      | none => ""
-      | some exp => exprToString exp ++ "\n==>\n"
-      s!"rule \"{nameS}\" \n{expS} \n{declsS}\nbegin\n{stmtsS}\nend"
-  | .startstate opName decls stmts =>
-    let stmtsS := (String.join (( stmts.map recCall ).map (fun str => String.join ["  ", str, ";\n"]) )) -- ";\n".intercalate (stmts.map statementToString)
-    let declsS := (String.join (( decls.map declToString ).map (fun str => String.join ["  var ", str, ";\n"]) )) -- String.intercalate ";\n" $ decls.map declToString
-    let nameS := match opName with
-      | none => ""
-      | some name => name
-    s!"startstate \"{nameS}\"{declsS}\nbegin\n{stmtsS} end"
-  | .invariant opName exp =>
-    let nameS := match opName with
-      | none => ""
-      | some name => name
-    s!"invariant \"{nameS}\"\n{exprToString exp}"
-  | .ruleset quants rules =>
-    let quantsS := "; ".intercalate (quants.map quantifierToString)
-    let rulesS := (String.join (( rules.map ruleToString ).map (fun str => String.join ["  ", str, ";\n"]) )) -- String.intercalate ";\n" $ rules.map ruleToString
-    s!"\nruleset {quantsS} do \n{rulesS}end"
-  | .aliasrule aliases rules =>
-    let aliasesS := "; ".intercalate (aliases.map aliasToString)
-    let rulesS := String.intercalate ";\n" $ rules.map ruleToString
-    s!"alias {aliasesS} do {rulesS} end"
+private partial def quantifierFmt : Quantifier → Format
+  | .simple id t => id ++ " : " ++ typeExprFmt t
+  | .assign id lo hi step =>
+    id ++ " := " ++ exprFmt lo ++ " to " ++ exprFmt hi
+      ++ (match step with | none => .nil | some s => " by " ++ exprFmt s)
 end
 
+private def formalFmt : Formal → Format
+  | .mk var ids t => (if var then "var " else "") ++ sep ", " (ids.map .text) ++ " : " ++ typeExprFmt t
 
-def Formal.toString : Formal → String := formalToString
-instance : ToString Formal where toString := Formal.toString
-instance : Repr Formal where reprPrec := fun x _ => x.toString
+private def aliasFmt : Alias → Format
+  | .mk id e => id ++ " : " ++ exprFmt e
 
-def ProcDecl.toString : ProcDecl → String := procDeclToString
-instance : ToString ProcDecl where toString := ProcDecl.toString
-instance : Repr ProcDecl where reprPrec := fun x _ => x.toString
+private def sectionKeyword : Decl → String
+  | .const .. => "const"
+  | .type .. => "type"
+  | .var .. => "var"
 
-def Designator.toString : Designator → String := designatorToString
-instance : ToString Designator where toString := Designator.toString
-instance : Repr Designator where reprPrec := fun x _ => x.toString
+/-- Declaration sections, one for each run of declarations of the same kind. -/
+private def declSections (decls : List Decl) : List Format :=
+  (decls.splitBy (sectionKeyword · == sectionKeyword ·)).map fun
+    | [] => .nil
+    | d :: ds => sectionKeyword d ++ block ((d :: ds).map declFmt)
 
-def Quantifier.toString : Quantifier → String := quantifierToString
-instance : ToString Quantifier where toString := Quantifier.toString
-instance : Repr Quantifier where reprPrec := fun x _ => x.toString
+private partial def statementFmt : Statement → Format
+  | .assignment d e => designatorFmt d ++ " := " ++ exprFmt e
+  | .ifstmt c thens elsifs elses =>
+    "if " ++ exprFmt c ++ " then" ++ block (thens.map statementFmt)
+      ++ .join (elsifs.map fun (c, ss) =>
+        br ++ "elsif " ++ exprFmt c ++ " then" ++ block (ss.map statementFmt))
+      ++ (if elses.isEmpty then .nil else br ++ "else" ++ block (elses.map statementFmt))
+      ++ br ++ "end"
+  | .switchstmt e cases elses =>
+    "switch " ++ exprFmt e
+      ++ .join (cases.map fun (es, ss) =>
+        br ++ "case " ++ sep ", " (es.map (exprFmt ·)) ++ ":" ++ block (ss.map statementFmt))
+      ++ (if elses.isEmpty then .nil else br ++ "else" ++ block (elses.map statementFmt))
+      ++ br ++ "end"
+  | .forstmt q ss => "for " ++ quantifierFmt q ++ " do" ++ block (ss.map statementFmt) ++ br ++ "end"
+  | .whilestmt c ss => "while " ++ exprFmt c ++ " do" ++ block (ss.map statementFmt) ++ br ++ "end"
+  | .aliasstmt as ss =>
+    "alias " ++ sep "; " (as.map aliasFmt) ++ " do" ++ block (ss.map statementFmt) ++ br ++ "end"
+  | .proccall id args => id ++ "(" ++ sep ", " (args.map (exprFmt ·)) ++ ")"
+  | .clearstmt d => "clear " ++ designatorFmt d
+  | .errorstmt msg => "error " ++ msg.quote
+  | .assertstmt e msg => "assert " ++ exprFmt e ++ (if msg.isEmpty then "" else " " ++ msg.quote)
+  | .putstmtexp e => "put " ++ exprFmt e
+  | .putstmtstr s => "put " ++ s.quote
+  | .returnstmt none => "return"
+  | .returnstmt (some e) => "return " ++ exprFmt e
+  | .undefine id => "undefine " ++ id
 
-def Statement.toString : Statement → String := statementToString
-instance : ToString Statement where toString := Statement.toString
-instance : Repr Statement where reprPrec := fun x _ => x.toString
+/-- Local declarations, if any, and the statements of a body. -/
+private def bodyFmt (decls : List Decl) (stmts : List Statement) : Format :=
+  .join ((declSections decls).map (br ++ ·))
+    ++ br ++ "begin" ++ block (stmts.map statementFmt) ++ br ++ "end"
 
-def Alias.toString : Alias → String := aliasToString
-instance : ToString Alias where toString := Alias.toString
-instance : Repr Alias where reprPrec := fun x _ => x.toString
+private def procDeclFmt : ProcDecl → Format
+  | .procedure id formals decls stmts =>
+    "procedure " ++ id ++ "(" ++ sep "; " (formals.map formalFmt) ++ ");" ++ bodyFmt decls stmts
+  | .function id formals t decls stmts =>
+    "function " ++ id ++ "(" ++ sep "; " (formals.map formalFmt) ++ ") : " ++ typeExprFmt t ++ ";"
+      ++ bodyFmt decls stmts
 
-def Rule.toString : Rule → String := ruleToString
-instance : ToString Rule where toString := Rule.toString
-instance : Repr Rule where reprPrec := fun x _ => x.toString
+private def nameFmt : Option String → Format
+  | none => .nil
+  | some name => " " ++ name.quote
 
-def Expr.toString : Expr → String := exprToString
-instance : ToString Expr where toString := Expr.toString
-instance : Repr Expr where reprPrec := fun x _ => x.toString
+private partial def ruleFmt : Rule → Format
+  | .simplerule name guard decls stmts =>
+    "rule" ++ nameFmt name
+      ++ (match guard with | none => .nil | some e => " " ++ exprFmt e ++ " ==>")
+      ++ bodyFmt decls stmts
+  | .startstate name decls stmts => "startstate" ++ nameFmt name ++ bodyFmt decls stmts
+  | .invariant name e => "invariant" ++ nameFmt name ++ " " ++ exprFmt e
+  | .ruleset qs rules =>
+    "ruleset " ++ sep "; " (qs.map quantifierFmt) ++ " do" ++ block (rules.map ruleFmt) ++ br ++ "end"
+  | .aliasrule as rules =>
+    "alias " ++ sep "; " (as.map aliasFmt) ++ " do" ++ block (rules.map ruleFmt) ++ br ++ "end"
 
-def TypeExpr.toString : TypeExpr → String := typeExprToString
-instance : ToString TypeExpr where toString := TypeExpr.toString
-instance : Repr TypeExpr where reprPrec := fun x _ => x.toString
+private def programFmt (p : Program) : Format :=
+  let sections := [("const", p.constdecls), ("type", p.typedecls), ("var", p.vardecls)].filterMap
+    fun (kw, ds) => if ds.isEmpty then none else some (kw ++ block (ds.map declFmt))
+  let items := sections ++ p.procdecls.map (procDeclFmt · ++ ";") ++ p.rules.map (ruleFmt · ++ ";")
+  sep "\n\n" items ++ br
 
-def Decl.toString : Decl → String := declToString
-instance : ToString Decl where toString := Decl.toString
-instance : Repr Decl where reprPrec := fun x _ => x.toString
+def TypeExpr.format : TypeExpr → Format := typeExprFmt
+def Decl.format : Decl → Format := declFmt
+def Expr.format (e : Expr) : Format := exprFmt e
+def Designator.format : Designator → Format := designatorFmt
+def Quantifier.format : Quantifier → Format := quantifierFmt
+def Formal.format : Formal → Format := formalFmt
+def Alias.format : Alias → Format := aliasFmt
+def Statement.format : Statement → Format := statementFmt
+def ProcDecl.format : ProcDecl → Format := procDeclFmt
+def Rule.format : Rule → Format := ruleFmt
+def Program.format : Program → Format := programFmt
 
-def Program.toString : Program → String
-  | prog =>
-    let constdecls := String.join (( prog.constdecls.map Decl.toString ).map fun str => str.append ";\n") -- String.intercalate ";\n" $ prog.constdecls.map Decl.toString
-    let vardecls := String.join (( prog.vardecls.map Decl.toString ).map fun str => str.append ";\n") -- String.intercalate ";\n" $ prog.vardecls.map Decl.toString
-    let typedecls := String.join (( prog.typedecls.map Decl.toString ).map fun str => str.append ";\n") -- String.intercalate ";\n" $ prog.typedecls.map Decl.toString
-    let decls := s!"const\n{constdecls}\ntype\n{typedecls}\nvar\n{vardecls}\n"
-    let procdecls := String.join (( prog.procdecls.map ProcDecl.toString ).map fun str => str.append ";\n\n") -- String.intercalate ";\n" $ prog.procdecls.map ProcDecl.toString
-    let rules := String.join (( prog.rules.map Rule.toString ).map fun str => str.append ";\n\n") -- String.intercalate ";\n" $ prog.rules.map Rule.toString
-  s!"{decls}\n{procdecls}\n{rules}"
+instance : Std.ToFormat TypeExpr := ⟨TypeExpr.format⟩
+instance : Std.ToFormat Decl := ⟨Decl.format⟩
+instance : Std.ToFormat Expr := ⟨Expr.format⟩
+instance : Std.ToFormat Designator := ⟨Designator.format⟩
+instance : Std.ToFormat Quantifier := ⟨Quantifier.format⟩
+instance : Std.ToFormat Formal := ⟨Formal.format⟩
+instance : Std.ToFormat Alias := ⟨Alias.format⟩
+instance : Std.ToFormat Statement := ⟨Statement.format⟩
+instance : Std.ToFormat ProcDecl := ⟨ProcDecl.format⟩
+instance : Std.ToFormat Rule := ⟨Rule.format⟩
+instance : Std.ToFormat Program := ⟨Program.format⟩
 
-instance : ToString Program where toString := Program.toString
-instance : Repr Program where reprPrec := fun p _ => p.toString
+instance : Repr TypeExpr := ⟨fun x _ => x.format⟩
+instance : Repr Decl := ⟨fun x _ => x.format⟩
+instance : Repr Expr := ⟨fun x _ => x.format⟩
+instance : Repr Designator := ⟨fun x _ => x.format⟩
+instance : Repr Quantifier := ⟨fun x _ => x.format⟩
+instance : Repr Formal := ⟨fun x _ => x.format⟩
+instance : Repr Alias := ⟨fun x _ => x.format⟩
+instance : Repr Statement := ⟨fun x _ => x.format⟩
+instance : Repr ProcDecl := ⟨fun x _ => x.format⟩
+instance : Repr Rule := ⟨fun x _ => x.format⟩
+instance : Repr Program := ⟨fun x _ => x.format⟩
+
+instance : ToString TypeExpr := ⟨(·.format.pretty)⟩
+instance : ToString Decl := ⟨(·.format.pretty)⟩
+instance : ToString Expr := ⟨(·.format.pretty)⟩
+instance : ToString Designator := ⟨(·.format.pretty)⟩
+instance : ToString Quantifier := ⟨(·.format.pretty)⟩
+instance : ToString Formal := ⟨(·.format.pretty)⟩
+instance : ToString Alias := ⟨(·.format.pretty)⟩
+instance : ToString Statement := ⟨(·.format.pretty)⟩
+instance : ToString ProcDecl := ⟨(·.format.pretty)⟩
+instance : ToString Rule := ⟨(·.format.pretty)⟩
+instance : ToString Program := ⟨(·.format.pretty)⟩
 
 end Murphi
