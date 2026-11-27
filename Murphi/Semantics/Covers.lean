@@ -54,7 +54,7 @@ def Rule.covers : Rule → List (String × Bool)
   | .simplerule _ _ _ body | .startstate _ _ body => (Statement.coversList body).map (·, true)
   | .cover m _ => [(m.getD "", false)]
   | .ruleset _ rs | .aliasrule _ rs => Rule.coversList rs
-  | .invariant .. | .assumption .. => []
+  | .invariant .. | .assumption .. | .liveness .. => []
 
 def Rule.coversList : List Rule → List (String × Bool)
   | [] => []
@@ -68,7 +68,7 @@ def Rule.hasAssume : Rule → Bool
   | .simplerule _ _ _ body | .startstate _ _ body => Statement.runsList Statement.isAssume [] body
   | .assumption .. => true
   | .ruleset _ rs | .aliasrule _ rs => Rule.hasAssumeList rs
-  | .invariant .. | .cover .. => false
+  | .invariant .. | .cover .. | .liveness .. => false
 
 def Rule.hasAssumeList : List Rule → Bool
   | [] => false

@@ -287,6 +287,9 @@ def Rule.decEq (a b : Rule) : Decidable (a = b) :=
     | .cover n e, .cover n' e', _ =>
       have := Expr.decEq e e'
       decidable_of_iff (n = n' ∧ e = e') (by simp)
+    | .liveness n e, .liveness n' e', _ =>
+      have := Expr.decEq e e'
+      decidable_of_iff (n = n' ∧ e = e') (by simp)
     | .ruleset qs rs, .ruleset qs' rs', _ =>
       have := Quantifier.decEqList qs qs'; have := Rule.decEqList rs rs'
       decidable_of_iff (qs = qs' ∧ rs = rs') (by simp)

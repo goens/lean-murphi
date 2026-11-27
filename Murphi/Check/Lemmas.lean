@@ -14,6 +14,31 @@ namespace Murphi.TransitionSystem
 
 variable {M : TransitionSystem} {deadlock : Bool} {n : Nat}
 
+/-! ## The definitions as formulas -/
+
+theorem EndsOk.iff {α : Type} {e : Except Err α} :
+    EndsOk e ↔ (∃ a, e = .ok a) ∨ e = .error .assumption := by
+  constructor
+  · rintro (a | _) <;> simp
+  · rintro (⟨a, rfl⟩ | rfl)
+    · exact .ok a
+    · exact .assume
+
+theorem StartOk.iff {st : StartInst} :
+    M.StartOk st ↔ (∃ s, st.init = .ok s ∧ ∃ b, assumptionsHold s M.assumptions = .ok b) ∨
+      st.init = .error .assumption := by
+  constructor
+  · rintro (@⟨s, hs, hb⟩ | hs)
+    · exact .inl ⟨s, hs, hb⟩
+    · exact .inr hs
+  · rintro (⟨s, hs, hb⟩ | hs)
+    · exact .init hs hb
+    · exact .assume hs
+
+theorem Step.iff {s s' : Store} :
+    M.Step s s' ↔ M.Fires s s' ∧ assumptionsHold s' M.assumptions = .ok true :=
+  ⟨fun h => ⟨h.fires, h.assumed⟩, fun h => ⟨h.1, h.2⟩⟩
+
 /-! ## The parts of a step -/
 
 theorem initStates_ok {sts : List StartInst} {l : List Store} (h : M.initStates sts = .ok l) :
@@ -32,7 +57,7 @@ theorem initStates_ok {sts : List StartInst} {l : List Store} (h : M.initStates 
         obtain ⟨ih₁, ih₂⟩ := ih hl'
         refine ⟨fun st' hst' => ?_, fun x => ?_⟩
         · rcases List.mem_cons.mp hst' with rfl | hst'
-          · exact .inl ⟨s, hs, true, ha⟩
+          · exact .init hs ⟨true, ha⟩
           · exact ih₁ _ hst'
         · simp only [List.mem_cons, ih₂, exists_eq_or_imp, hs, Except.ok.injEq]
           grind
@@ -40,7 +65,7 @@ theorem initStates_ok {sts : List StartInst} {l : List Store} (h : M.initStates 
         obtain ⟨ih₁, ih₂⟩ := ih h
         refine ⟨fun st' hst' => ?_, fun x => ?_⟩
         · rcases List.mem_cons.mp hst' with rfl | hst'
-          · exact .inl ⟨s, hs, false, ha⟩
+          · exact .init hs ⟨false, ha⟩
           · exact ih₁ _ hst'
         · simp only [ih₂, List.mem_cons, exists_eq_or_imp, hs, Except.ok.injEq]
           grind
@@ -49,7 +74,7 @@ theorem initStates_ok {sts : List StartInst} {l : List Store} (h : M.initStates 
       obtain ⟨ih₁, ih₂⟩ := ih h
       refine ⟨fun st' hst' => ?_, fun x => ?_⟩
       · rcases List.mem_cons.mp hst' with rfl | hst'
-        · exact .inr hs
+        · exact .assume hs
         · exact ih₁ _ hst'
       · simp [ih₂, hs]
     · simp [throw, throwThe, MonadExceptOf.throw] at h
@@ -73,12 +98,12 @@ theorem initStates_error {sts : List StartInst} {f : Failure} (h : M.initStates 
       · rename_i name e ha
         simp [throw, throwThe, MonadExceptOf.throw] at h
         subst h
-        exact ⟨by simp, st, List.mem_cons_self .., by simp [StartOk, hs, ha]⟩
+        exact ⟨by simp, st, List.mem_cons_self .., by simp [StartOk.iff, hs, ha]⟩
     · exact tail h
     · rename_i e hs hne
       simp [throw, throwThe, MonadExceptOf.throw] at h
       subst h
-      exact ⟨by simp, st, List.mem_cons_self .., by simp_all [StartOk]⟩
+      exact ⟨by simp, st, List.mem_cons_self .., by simp_all [StartOk.iff]⟩
 
 theorem checkInvariants_ok {s : Store} {is : List InvInst} (h : checkInvariants s is = .ok ()) :
     ∀ i ∈ is, i.holds.run s = .ok true := by
@@ -109,12 +134,12 @@ theorem checkInvariants_error {s : Store} {is : List InvInst} {f : Failure}
       subst h
       exact ⟨by simp, i, List.mem_cons_self .., by simp [hi]⟩
 
-theorem checkCovers_ok {s : Store} {cs : List InvInst} (h : checkCovers s cs = .ok ()) :
+theorem checkProperties_ok {s : Store} {cs : List InvInst} (h : checkProperties s cs = .ok ()) :
     ∀ c ∈ cs, ∃ b, c.holds.run s = .ok b := by
   induction cs with
   | nil => simp
   | cons c cs ih =>
-    unfold checkCovers at h
+    unfold checkProperties at h
     split at h
     · rename_i b hc
       intro d hd
@@ -123,12 +148,12 @@ theorem checkCovers_ok {s : Store} {cs : List InvInst} (h : checkCovers s cs = .
       · exact ih h d hd
     · simp [throw, throwThe, MonadExceptOf.throw] at h
 
-theorem checkCovers_error {s : Store} {cs : List InvInst} {f : Failure}
-    (h : checkCovers s cs = .error f) : f ≠ .deadlock ∧ ∃ c ∈ cs, ∀ b, c.holds.run s ≠ .ok b := by
+theorem checkProperties_error {s : Store} {cs : List InvInst} {f : Failure}
+    (h : checkProperties s cs = .error f) : f ≠ .deadlock ∧ ∃ c ∈ cs, ∀ b, c.holds.run s ≠ .ok b := by
   induction cs with
-  | nil => simp [checkCovers, pure, Except.pure] at h
+  | nil => simp [checkProperties, pure, Except.pure] at h
   | cons c cs ih =>
-    unfold checkCovers at h
+    unfold checkProperties at h
     split at h
     · obtain ⟨hf, d, hd, hd'⟩ := ih h
       exact ⟨hf, d, List.mem_cons_of_mem _ hd, hd'⟩
@@ -139,9 +164,7 @@ theorem checkCovers_error {s : Store} {cs : List InvInst} {f : Failure}
 
 theorem successors_ok {s : Store} {rs : List RuleInst} {l : List Store}
     (h : successors s rs = .ok l) :
-    (∀ r ∈ rs, ((∃ b, r.guard.run s = .ok b) ∨ r.guard.run s = .error .assumption) ∧
-      (r.guard.run s = .ok true →
-        (∃ s', r.action.run s = .ok ((), s')) ∨ r.action.run s = .error .assumption)) ∧
+    (∀ r ∈ rs, RuleOkAt r s) ∧
     ∀ s', s' ∈ l ↔ ∃ r ∈ rs, r.guard.run s = .ok true ∧ r.action.run s = .ok ((), s') := by
   induction rs generalizing l with
   | nil => simp_all [successors, pure, Except.pure]
@@ -152,14 +175,14 @@ theorem successors_ok {s : Store} {rs : List RuleInst} {l : List Store}
       obtain ⟨ih₁, ih₂⟩ := ih h
       refine ⟨fun r' hr' => ?_, fun x => by simp [ih₂, hg]⟩
       rcases List.mem_cons.mp hr' with rfl | hr'
-      · exact ⟨.inr hg, by simp [hg]⟩
+      · exact ⟨hg ▸ .assume, by simp [hg]⟩
       · exact ih₁ _ hr'
     · simp [throw, throwThe, MonadExceptOf.throw] at h
     · rename_i hg
       obtain ⟨ih₁, ih₂⟩ := ih h
       refine ⟨fun r' hr' => ?_, fun x => by simp [ih₂, hg]⟩
       rcases List.mem_cons.mp hr' with rfl | hr'
-      · exact ⟨.inl ⟨false, hg⟩, by simp [hg]⟩
+      · exact ⟨hg ▸ .ok false, by simp [hg]⟩
       · exact ih₁ _ hr'
     · rename_i hg
       split at h
@@ -169,13 +192,13 @@ theorem successors_ok {s : Store} {rs : List RuleInst} {l : List Store}
         obtain ⟨ih₁, ih₂⟩ := ih hl'
         refine ⟨fun r' hr' => ?_, fun x => by simp [ih₂, hg, ha, eq_comm]⟩
         rcases List.mem_cons.mp hr' with rfl | hr'
-        · exact ⟨.inl ⟨true, hg⟩, fun _ => .inl ⟨s', ha⟩⟩
+        · exact ⟨hg ▸ .ok true, fun _ => ha ▸ .ok _⟩
         · exact ih₁ _ hr'
       · rename_i ha
         obtain ⟨ih₁, ih₂⟩ := ih h
         refine ⟨fun r' hr' => ?_, fun x => by simp [ih₂, hg, ha]⟩
         rcases List.mem_cons.mp hr' with rfl | hr'
-        · exact ⟨.inl ⟨true, hg⟩, fun _ => .inr ha⟩
+        · exact ⟨hg ▸ .ok true, fun _ => ha ▸ .assume⟩
         · exact ih₁ _ hr'
       · simp [throw, throwThe, MonadExceptOf.throw] at h
 
@@ -270,8 +293,8 @@ theorem expand_ok {s : Store} {succs kept : List Store} (h : M.expand s = .ok (s
   obtain ⟨hs₁, hs₂⟩ := successors_ok hs
   obtain ⟨hk₁, hk₂⟩ := filterAssumed_ok hk
   have hfires : ∀ s', s' ∈ succs' ↔ M.Fires s s' := fun s' => by simp [hs₂, Fires]
-  exact ⟨⟨checkInvariants_ok hi, checkCovers_ok hc, hs₁, fun s' h' => hk₁ s' ((hfires s').mpr h')⟩,
-    hfires, fun s' => by simp [hk₂, hfires, Step]⟩
+  exact ⟨⟨checkInvariants_ok hi, checkProperties_ok hc, hs₁, fun s' h' => hk₁ s' ((hfires s').mpr h')⟩,
+    hfires, fun s' => by simp [hk₂, hfires, Step.iff]⟩
 
 theorem expand_error {s : Store} {f : Failure} (h : M.expand s = .error f) :
     f ≠ .deadlock ∧ ¬ M.NoErrorAt s := by
@@ -281,15 +304,15 @@ theorem expand_error {s : Store} {f : Failure} (h : M.expand s = .error f) :
     simp [hi, bind, Except.bind] at h
     subst h
     obtain ⟨hf, i, hi, hi'⟩ := checkInvariants_error hi
-    exact ⟨hf, fun hno => hi' (hno.1 i hi)⟩
+    exact ⟨hf, fun hno => hi' (hno.invariants i hi)⟩
   | ok _ =>
-  cases hc : checkCovers s M.covers with
+  cases hc : checkProperties s (M.covers ++ M.liveness) with
   | error e =>
     simp [hi, hc, bind, Except.bind] at h
     subst h
-    obtain ⟨hf, c, hc, hc'⟩ := checkCovers_error hc
+    obtain ⟨hf, c, hc, hc'⟩ := checkProperties_error hc
     refine ⟨hf, fun hno => ?_⟩
-    obtain ⟨b, hb⟩ := hno.2.1 c hc
+    obtain ⟨b, hb⟩ := hno.properties c hc
     exact hc' b hb
   | ok _ =>
     cases hs : successors s M.rules with
@@ -298,12 +321,12 @@ theorem expand_error {s : Store} {f : Failure} (h : M.expand s = .error f) :
       subst h
       obtain ⟨hf, r, hr, hr'⟩ := successors_error hs
       refine ⟨hf, fun hno => ?_⟩
-      obtain ⟨hg, ha⟩ := hno.2.2.1 r hr
+      obtain ⟨hg, ha⟩ := hno.rules r hr
       rcases hr' with ⟨hg', hga⟩ | ⟨hg', ha', haa⟩
-      · rcases hg with ⟨b, hb⟩ | hb
+      · rcases EndsOk.iff.mp hg with ⟨b, hb⟩ | hb
         · exact hg' b hb
         · exact hga hb
-      · rcases ha hg' with ⟨s', hs'⟩ | hs'
+      · rcases EndsOk.iff.mp (ha hg') with ⟨⟨_, s'⟩, hs'⟩ | hs'
         · exact ha' s' hs'
         · exact haa hs'
     | ok succs =>
@@ -313,7 +336,7 @@ theorem expand_error {s : Store} {f : Failure} (h : M.expand s = .error f) :
         subst h
         obtain ⟨hf, s', hs', hs''⟩ := filterAssumed_error hk
         refine ⟨hf, fun hno => ?_⟩
-        obtain ⟨b, hb⟩ := hno.2.2.2 s' (by simpa [Fires] using ((successors_ok hs).2 s').mp hs')
+        obtain ⟨b, hb⟩ := hno.assumptions s' (by simpa [Fires] using ((successors_ok hs).2 s').mp hs')
         exact hs'' b hb
       | ok kept => simp [hi, hc, hs, hk, bind, Except.bind, pure, Except.pure] at h
 
@@ -560,61 +583,248 @@ theorem mem_hits {states : List Store} (hstates : ∀ s, s ∈ states ↔ M.Reac
       exact .inr ⟨_, hs, .inr ⟨r, hr,
         by simp [isOkTrue_iff.mpr hg, hrun, isOkTrue_iff.mpr ha, hm]⟩⟩
 
+/-! ## Liveness -/
+
+theorem keptSuccs_step {s s' : Store} (h : s' ∈ M.keptSuccs s) : M.Step s s' := by
+  unfold keptSuccs at h
+  cases hexp : M.expand s with
+  | error f => simp [hexp] at h
+  | ok r =>
+    obtain ⟨succs, kept⟩ := r
+    simp only [hexp] at h
+    exact ((expand_ok hexp).2.2 s').mp h
+
+theorem step_keptSuccs {s s' : Store} (hno : M.NoErrorAt s) (h : M.Step s s') :
+    s' ∈ M.keptSuccs s := by
+  unfold keptSuccs
+  cases hexp : M.expand s with
+  | error f => exact absurd hno (expand_error hexp).2
+  | ok r =>
+    obtain ⟨succs, kept⟩ := r
+    exact ((expand_ok hexp).2.2 s').mpr h
+
+/-- The states `reaching` adds can reach the set it starts from. -/
+theorem reaching_sound {l : InvInst} {states set result : List Store} {fuel : Nat}
+    (hset : ∀ s ∈ set, M.CanReach l s) (h : M.reaching states fuel set = some result) :
+    ∀ s ∈ result, M.CanReach l s := by
+  induction fuel generalizing set with
+  | zero => simp [reaching] at h
+  | succ fuel ih =>
+    unfold reaching at h
+    dsimp only at h
+    split at h
+    · simp at h; subst h; exact hset
+    · refine ih (fun s hs => ?_) h
+      rcases List.mem_append.mp hs with hs | hs
+      · simp at hs
+        obtain ⟨-, -, s', hs', hin⟩ := hs
+        exact .step (keptSuccs_step hs') (hset s' hin)
+      · exact hset s hs
+
+/-- The result of `reaching` contains the set it starts from, and every state in
+`states` with a step into it. -/
+theorem reaching_closed {states set result : List Store} {fuel : Nat}
+    (h : M.reaching states fuel set = some result) :
+    (∀ s ∈ set, s ∈ result) ∧ ∀ s ∈ states, ∀ s' ∈ M.keptSuccs s, s' ∈ result → s ∈ result := by
+  induction fuel generalizing set with
+  | zero => simp [reaching] at h
+  | succ fuel ih =>
+    unfold reaching at h
+    dsimp only at h
+    split at h
+    · rename_i hnew
+      simp at h; subst h
+      refine ⟨fun s hs => hs, fun s hs s' hs' hin => Classical.byContradiction fun hnot => ?_⟩
+      have := List.filter_eq_nil_iff.mp (List.isEmpty_iff.mp hnew) s hs
+      simp only [Bool.and_eq_true, decide_eq_true_eq, List.any_eq_true] at this
+      exact this ⟨hnot, s', hs', hin⟩
+    · obtain ⟨h₁, h₂⟩ := ih h
+      exact ⟨fun s hs => h₁ s (List.mem_append_right _ hs), h₂⟩
+
+/-- With the reachable states and no errors in them, `reaching` from the states
+satisfying `l` finds all states that can reach one. -/
+theorem canReach_mem {l : InvInst} {states set : List Store} {fuel : Nat}
+    (hstates : ∀ s, s ∈ states ↔ M.Reachable s) (hno : ∀ s, M.Reachable s → M.NoErrorAt s)
+    (h : M.reaching states fuel (states.filter (isOkTrue <| l.holds.run ·)) = some set)
+    {s : Store} (hs : M.Reachable s) (hc : M.CanReach l s) : s ∈ set := by
+  obtain ⟨hinit, hclosed⟩ := reaching_closed h
+  revert hs
+  induction hc with
+  | here hh =>
+    intro hs
+    exact hinit _ (List.mem_filter.mpr ⟨(hstates _).mpr hs, isOkTrue_iff.mpr hh⟩)
+  | step hstep _ ih =>
+    intro hs
+    exact hclosed _ ((hstates _).mpr hs) _ (step_keptSuccs (hno _ hs) hstep) (ih (.step hs hstep))
+
+theorem checkLive_ok {states : List Store} {ls : List InvInst} (h : M.checkLive states ls = .ok ()) :
+    ∀ l ∈ ls, ∃ set, M.reaching states (states.length + 1)
+      (states.filter (isOkTrue <| l.holds.run ·)) = some set ∧ ∀ s ∈ states, s ∈ set := by
+  induction ls with
+  | nil => simp
+  | cons l ls ih =>
+    unfold checkLive at h
+    split at h
+    · simp [throw, throwThe, MonadExceptOf.throw] at h
+    · rename_i set hset
+      split at h
+      · rename_i hall
+        intro l' hl'
+        rcases List.mem_cons.mp hl' with rfl | hl'
+        · exact ⟨set, hset, by simpa using hall⟩
+        · exact ih h l' hl'
+      · simp [throw, throwThe, MonadExceptOf.throw] at h
+
+theorem checkLive_error {states : List Store} {ls : List InvInst} {r : CheckResult}
+    (h : M.checkLive states ls = .error r) :
+    (∃ k, r = .incomplete k) ∨ ∃ l ∈ ls, r = .notLive l.name ∧ ∃ set, M.reaching states
+      (states.length + 1) (states.filter (isOkTrue <| l.holds.run ·)) = some set ∧
+        ∃ s ∈ states, s ∉ set := by
+  induction ls with
+  | nil => simp [checkLive, pure, Except.pure] at h
+  | cons l ls ih =>
+    unfold checkLive at h
+    split at h
+    · simp [throw, throwThe, MonadExceptOf.throw] at h
+      exact .inl ⟨_, h.symm⟩
+    · rename_i set hset
+      split at h
+      · rcases ih h with hk | ⟨l', hl', hr, hrest⟩
+        · exact .inl hk
+        · exact .inr ⟨l', List.mem_cons_of_mem _ hl', hr, hrest⟩
+      · rename_i hall
+        simp [throw, throwThe, MonadExceptOf.throw] at h
+        subst h
+        simp only [List.all_eq_true, decide_eq_true_eq] at hall
+        obtain ⟨s, hs, hns⟩ : ∃ s ∈ states, s ∉ set := Classical.byContradiction fun hc =>
+          hall fun s hs => Classical.byContradiction fun hns => hc ⟨s, hs, hns⟩
+        exact .inr ⟨l, List.mem_cons_self .., rfl, set, hset, s, hs, hns⟩
+
 /-! ## The results -/
 
-/-- When the search ends without error, the states seen are the reachable ones. -/
-theorem explore_inv {r : CheckResult} (h : M.explore deadlock n = r)
-    (hr : (∃ k, r = .ok k) ∨ ∃ m, r = .notHit m) :
-    (∀ st ∈ M.startstates, M.StartOk st) ∧ ∃ seen, Inv M deadlock seen [] ∧
-      ((∃ k, r = .ok k ∧ seen.length = k ∧ ∀ m ∈ M.coverNames, m ∈ M.hits seen) ∨
-        ∃ m, r = .notHit m ∧ m ∈ M.coverNames ∧ m ∉ M.hits seen) := by
+theorem Inv.states {seen : List Store} (hinv : Inv M deadlock seen []) :
+    ∀ s, s ∈ seen ↔ M.Reachable s :=
+  fun _ => ⟨hinv.reachable _, hinv.reachable_mem⟩
+
+theorem Inv.noError {seen : List Store} (hinv : Inv M deadlock seen []) :
+    ∀ s, M.Reachable s → M.NoErrorAt s :=
+  fun s hs => (hinv.expanded s (hinv.reachable_mem hs) (by simp)).1
+
+theorem Inv.deadlockFree {seen : List Store} (hinv : Inv M deadlock seen []) :
+    deadlock = true → M.DeadlockFree :=
+  fun hd s hs => (hinv.expanded s (hinv.reachable_mem hs) (by simp)).2.2 hd
+
+theorem finish_ne_error {states : List Store} {f : Failure} {s? : Option Store} :
+    M.finish states ≠ .error f s? := by
+  unfold finish
+  split
+  · simp
+  · split
+    · rename_i r hr
+      rcases checkLive_error hr with ⟨k, rfl⟩ | ⟨l, -, rfl, -⟩ <;> simp
+    · simp
+
+/-- When the search ends with a result about the whole system, that is the
+result of `finish` on the reachable states, and the system is safe. -/
+theorem explore_finish {r : CheckResult} (h : M.explore deadlock n = r)
+    (hr : ∀ f s?, r ≠ .error f s?) (hk : ∀ k, r ≠ .incomplete k) :
+    (∀ st ∈ M.startstates, M.StartOk st) ∧ ∃ seen, Inv M deadlock seen [] ∧ M.finish seen = r := by
   unfold explore at h
   split at h
-  · subst h; simp at hr
+  · exact absurd h.symm (hr _ _)
   · rename_i inits hinits
     split at h
     · rename_i r' hb
       subst h
-      rcases bfs_error_cases hb with ⟨f, s?, rfl⟩ | ⟨k, rfl⟩ <;> simp at hr
+      rcases bfs_error_cases hb with ⟨f, s?, rfl⟩ | ⟨k, rfl⟩
+      · exact absurd rfl (hr f s?)
+      · exact absurd rfl (hk k)
     · rename_i states hb
-      refine ⟨(initStates_ok hinits).1, states, bfs_ok (Inv.init (deadlock := deadlock) hinits) hb, ?_⟩
-      split at h
-      · rename_i m hm
-        exact .inr ⟨m, h.symm, List.mem_of_find?_eq_some hm, by simpa using List.find?_some hm⟩
-      · rename_i hm
-        exact .inl ⟨_, h.symm, rfl, fun m hm' => by simpa using List.find?_eq_none.mp hm m hm'⟩
+      exact ⟨(initStates_ok hinits).1, states, bfs_ok (Inv.init (deadlock := deadlock) hinits) hb, h⟩
+
+theorem explore_ok {k : Nat} (h : M.explore deadlock n = .ok k) :
+    (∀ st ∈ M.startstates, M.StartOk st) ∧ ∃ seen, Inv M deadlock seen [] ∧ seen.length = k ∧
+      (∀ m ∈ M.coverNames, m ∈ M.hits seen) ∧ M.checkLive seen M.liveness = .ok () := by
+  obtain ⟨hst, seen, hinv, h⟩ := explore_finish h (by simp) (by simp)
+  refine ⟨hst, seen, hinv, ?_⟩
+  unfold finish at h
+  split at h
+  · simp at h
+  · rename_i hm
+    split at h
+    · rename_i r hr
+      subst h
+      rcases checkLive_error hr with ⟨k, hk⟩ | ⟨l, -, hl, -⟩ <;> simp_all
+    · rename_i hl
+      simp at h
+      exact ⟨h, fun m hm' => by simpa using List.find?_eq_none.mp hm m hm', hl⟩
 
 theorem explore_ok_safe {k : Nat} (h : M.explore deadlock n = .ok k) : M.Safe := by
-  obtain ⟨hst, seen, hinv, -⟩ := explore_inv h (.inl ⟨k, rfl⟩)
-  exact ⟨hst, fun s hs => (hinv.expanded s (hinv.reachable_mem hs) (by simp)).1⟩
+  obtain ⟨hst, seen, hinv, -⟩ := explore_ok h
+  exact ⟨hst, hinv.noError⟩
 
 theorem explore_ok_deadlockFree {k : Nat} (h : M.explore true n = .ok k) : M.DeadlockFree := by
-  obtain ⟨-, seen, hinv, -⟩ := explore_inv h (.inl ⟨k, rfl⟩)
-  exact fun s hs => (hinv.expanded s (hinv.reachable_mem hs) (by simp)).2.2 rfl
+  obtain ⟨-, seen, hinv, -⟩ := explore_ok h
+  exact hinv.deadlockFree rfl
 
 /-- `k` is the number of reachable states. -/
 theorem explore_ok_states {k : Nat} (h : M.explore deadlock n = .ok k) :
     ∃ states : List Store, states.Nodup ∧ states.length = k ∧ ∀ s, s ∈ states ↔ M.Reachable s := by
-  obtain ⟨-, seen, hinv, ⟨k', hk', hk, -⟩ | ⟨m, hm, -⟩⟩ := explore_inv h (.inl ⟨k, rfl⟩)
-  · cases hk'
-    exact ⟨seen, hinv.nodup, hk, fun s => ⟨hinv.reachable s, hinv.reachable_mem⟩⟩
-  · cases hm
+  obtain ⟨-, seen, hinv, hk, -⟩ := explore_ok h
+  exact ⟨seen, hinv.nodup, hk, hinv.states⟩
 
 theorem explore_ok_coversHit {k : Nat} (h : M.explore deadlock n = .ok k) : M.CoversHit := by
-  obtain ⟨-, seen, hinv, ⟨k', -, -, hhit⟩ | ⟨m, hm, -⟩⟩ := explore_inv h (.inl ⟨k, rfl⟩)
-  · exact fun m hm => (mem_hits fun s => ⟨hinv.reachable s, hinv.reachable_mem⟩).mp (hhit m hm)
-  · cases hm
+  obtain ⟨-, seen, hinv, -, hhit, -⟩ := explore_ok h
+  exact fun m hm => (mem_hits hinv.states).mp (hhit m hm)
+
+theorem explore_ok_live {k : Nat} (h : M.explore deadlock n = .ok k) : M.Live := by
+  obtain ⟨-, seen, hinv, -, -, hlive⟩ := explore_ok h
+  intro l hl s hs
+  obtain ⟨set, hset, hall⟩ := checkLive_ok hlive l hl
+  exact reaching_sound (fun s hs => .here (isOkTrue_iff.mp (List.mem_filter.mp hs).2)) hset s
+    (hall s ((hinv.states s).mpr hs))
 
 /-- A cover reported as not hit is not hit, and there is no other error. -/
 theorem explore_notHit {m : String} (h : M.explore deadlock n = .notHit m) :
     M.Safe ∧ (deadlock = true → M.DeadlockFree) ∧ m ∈ M.coverNames ∧ ¬ M.Hit m := by
-  obtain ⟨hst, seen, hinv, ⟨k, hk, -⟩ | ⟨m', hm', hm, hnot⟩⟩ := explore_inv h (.inr ⟨m, rfl⟩)
-  · cases hk
-  · cases hm'
-    have hstates : ∀ s, s ∈ seen ↔ M.Reachable s := fun s => ⟨hinv.reachable s, hinv.reachable_mem⟩
-    exact ⟨⟨hst, fun s hs => (hinv.expanded s (hinv.reachable_mem hs) (by simp)).1⟩,
-      fun hd s hs => (hinv.expanded s (hinv.reachable_mem hs) (by simp)).2.2 hd, hm,
-      fun hhit => hnot ((mem_hits hstates).mpr hhit)⟩
+  obtain ⟨hst, seen, hinv, h⟩ := explore_finish h (by simp) (by simp)
+  unfold finish at h
+  split at h
+  · rename_i m' hm
+    simp at h; subst h
+    refine ⟨⟨hst, hinv.noError⟩, hinv.deadlockFree, List.mem_of_find?_eq_some hm,
+      fun hhit => ?_⟩
+    have := List.find?_some hm
+    simp only [decide_eq_true_eq] at this
+    exact this ((mem_hits hinv.states).mpr hhit)
+  · split at h
+    · rename_i r hr
+      subst h
+      rcases checkLive_error hr with ⟨k, hk⟩ | ⟨l, -, hl, -⟩ <;> simp_all
+    · simp at h
+
+/-- A liveness property reported as violated does not hold: some reachable
+state cannot reach a state satisfying it. There is no other error, and every
+cover is hit. -/
+theorem explore_notLive {m : String} (h : M.explore deadlock n = .notLive m) :
+    M.Safe ∧ (deadlock = true → M.DeadlockFree) ∧ M.CoversHit ∧
+      ∃ l ∈ M.liveness, l.name = m ∧ ∃ s, M.Reachable s ∧ ¬ M.CanReach l s := by
+  obtain ⟨hst, seen, hinv, h⟩ := explore_finish h (by simp) (by simp)
+  unfold finish at h
+  split at h
+  · simp at h
+  · rename_i hm
+    split at h
+    · rename_i r hr
+      subst h
+      rcases checkLive_error hr with ⟨k, hk⟩ | ⟨l, hl, hname, set, hset, s, hs, hns⟩
+      · simp at hk
+      · simp at hname
+        refine ⟨⟨hst, hinv.noError⟩, hinv.deadlockFree,
+          fun m' hm' => (mem_hits hinv.states).mp (by simpa using List.find?_eq_none.mp hm m' hm'),
+          l, hl, hname.symm, s, (hinv.states s).mp hs, fun hc => hns ?_⟩
+        exact canReach_mem hinv.states hinv.noError hset ((hinv.states s).mp hs) hc
+    · simp at h
 
 /-- A reported deadlock is in a reachable state, from which every rule that fires
 leads back to the same state. -/
@@ -629,7 +839,7 @@ theorem explore_deadlock {s? : Option Store} (h : M.explore deadlock n = .error 
     split at h
     · subst h
       exact bfs_deadlock (Inv.init hinits) ‹_›
-    · split at h <;> simp at h
+    · exact absurd h finish_ne_error
 
 /-- Any other reported error is an error of the system: a startstate that fails,
 or a reachable state with an error. -/
@@ -649,7 +859,7 @@ theorem explore_error {f : Failure} {s? : Option Store} (h : M.explore deadlock 
     · subst h
       obtain ⟨s, rfl, hs⟩ := bfs_error (Inv.init hinits) ‹_› hf
       exact hs
-    · split at h <;> simp at h
+    · exact absurd h finish_ne_error
 
 theorem explore_deadlock_not_deadlockFree {s? : Option Store}
     (h : M.explore deadlock n = .error .deadlock s?) : ¬ M.DeadlockFree := by

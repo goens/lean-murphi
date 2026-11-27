@@ -143,6 +143,7 @@ private partial def ruleFmt : Rule → Format
   | .invariant name e => "invariant" ++ nameFmt name ++ " " ++ exprFmt e
   | .assumption name e => "assume" ++ nameFmt name ++ " " ++ exprFmt e
   | .cover name e => "cover" ++ nameFmt name ++ " " ++ exprFmt e
+  | .liveness name e => "liveness" ++ nameFmt name ++ " " ++ exprFmt e
   | .ruleset qs rules =>
     "ruleset " ++ sep "; " (qs.map quantifierFmt) ++ " do" ++ block (rules.map ruleFmt) ++ br ++ "end"
   | .aliasrule as rules =>

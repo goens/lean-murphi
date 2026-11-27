@@ -196,7 +196,7 @@ liveness-miss2          error liveness property "x is 10" violated
 liveness-miss3          error liveness property "x is 7" violated
   lean skip -- unimplemented (optional semicolons)
 liveness-statement      reject
-  lean skip -- unimplemented (liveness)
+  lean skip -- the reader rejects it too (liveness in a statement)
 loop-variable-nonzero-start ok 2
 lsh-basic               ok 3
   lean skip -- unimplemented (optional semicolons)
@@ -231,7 +231,6 @@ negation-of-range       ok 2
 negative-numbers        ok 2
 no-cex-bug              error invariant failed
 no-cex-bug2             ok 10
-  lean skip -- unimplemented (liveness)
 non-boolean-condition   reject
 non-const-parameters    ok 2
 octal-literal           reject

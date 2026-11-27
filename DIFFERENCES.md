@@ -18,7 +18,7 @@ This file documents differences in the supported fragment for both cases.
 - Unsupported features:
   - From Murphi: empty statement lists (`if c then end`), a negation as the
     operand of a comparison (`x = !y`), and functions with side effects.
-  - From rumur's extensions: `liveness`, bitwise operators and shifts,
+  - From rumur's extensions: bitwise operators and shifts,
     octal literals (rejected, as are Lean's `0b` and `0o`), `undefined` as
     an expression, unicode operators, smart quotes, escapes in strings, several
     names in one constant or type declaration, messages before the expression
@@ -40,8 +40,9 @@ Everything for imported files, and additionally:
   integer type that holds every number in the model, while the semantics uses
   `Config.valueType`, `int32` by default. To agree with the semantics, rumur
   must be run with the matching `--value-type`, e.g. `int32_t`.
-- An `assume` reached while evaluating an invariant, a top-level assumption or
-  a global cover (in a function it calls) makes rumur drop the state, while the
+- An `assume` reached while evaluating an invariant, a top-level assumption, a
+  global cover or a liveness property (in a function it calls) makes rumur drop
+  the state, while the
   semantics would report an error. Such programs are rejected.
 - Covers: the semantics only counts cover statements in valid transitions,
   while rumur also counts those in transitions that a failed assumption
@@ -56,7 +57,7 @@ Everything for imported files, and additionally:
 
 The test driver compares errors by their kind, without the names rumur reports:
 
-- Unnamed invariants: rumur numbers them (`invariant 1 failed`), the semantics
-  does not.
+- Unnamed invariants and liveness properties: rumur numbers them (`invariant 1
+  failed`, `liveness property 1 violated`), the semantics does not.
 - An `assert` without a message: rumur reports it by the text of its
   expression, the semantics has no message.

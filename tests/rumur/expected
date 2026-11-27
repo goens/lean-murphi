@@ -58,6 +58,13 @@ int-int8-literal-wraps  error out-of-range value
 int-int8-mod-min        ok 2
 int-int8-neg-literal-parens ok 1
 int-int8-neg-overflow   error integer overflow in negation
+liveness-after-cover    error cover "x is 1" not hit
+liveness-assume         error liveness property "x is 2" violated
+liveness-ef             ok 2
+liveness-ruleset        error liveness property "x is i" violated
+liveness-sink           error liveness property "x is 0" violated
+liveness-undefined      error read of undefined value
+liveness-unnamed        error liveness property violated
 mutex                   ok 8
 mutex-broken            error invariant "mutex" failed
 purity-alias            ok 1

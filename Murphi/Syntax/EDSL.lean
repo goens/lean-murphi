@@ -79,6 +79,7 @@ syntax "startstate" (str)? (decl_section* "begin")? (statements)? patternIgnore(
 syntax "invariant" (str)? mur_expr : mur_rule
 syntax "assume" (str)? mur_expr : mur_rule
 syntax "cover" (str)? mur_expr : mur_rule
+syntax "liveness" (str)? mur_expr : mur_rule
 syntax "ruleset" sepBy1(quantifier,";") "do" sepBy(mur_rule,";",";",allowTrailingSep) patternIgnore("end" <|> "endruleset") : mur_rule -- TODO: see if we need to add (";")?
 syntax "alias" sepBy1(mur_alias,";",";",allowTrailingSep) "do" sepBy(mur_rule,";",";",allowTrailingSep) patternIgnore("end" <|> "endalias"): mur_rule
 syntax justparam : mur_expr
@@ -386,6 +387,9 @@ macro_rules
   | `(mur_rule| cover $[$s]? $e) => match s with
     | none => `([Rule.cover none [murϕ_expr| $e]])
     | some str => `([Rule.cover (some $str) [murϕ_expr| $e]])
+  | `(mur_rule| liveness $[$s]? $e) => match s with
+    | none => `([Rule.liveness none [murϕ_expr| $e]])
+    | some str => `([Rule.liveness (some $str) [murϕ_expr| $e]])
   | `(mur_rule| startstate $[$name]? $[$[$ds]* begin]? $[$stmts]? end) => do
     let nameSyn ← match name with
       | none => `(none)

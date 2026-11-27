@@ -13,7 +13,9 @@ global variables, a `Store` with one slot per global):
 * each assumption (a top-level `assume`, a rumur extension) gives a predicate
   on states; states that do not satisfy it are dropped,
 * each global cover (a rumur extension) gives a predicate on states, and
-  startstates and actions are labelled with the cover statements they hit.
+  startstates and actions are labelled with the cover statements they hit,
+* each liveness property (a rumur extension) gives a predicate on states that
+  must stay reachable.
 
 Rulesets are expanded: `ruleset i : T do R endruleset` gives one copy of `R`
 for every value of `T`, with `i` bound to that value, as Murphi does. Aliases
@@ -24,8 +26,9 @@ A startstate, guard or action that ends in a failed `assume` statement
 
 `TransitionSystem.Safe` states what Murphi checks when it reports no errors:
 every reachable state satisfies every invariant, and no startstate, guard,
-action, assumption or cover fails. `TransitionSystem.CoversHit` states that
-every cover is hit, which rumur checks after that.
+action, assumption, cover or liveness property fails.
+`TransitionSystem.CoversHit` states that every cover is hit, which rumur checks
+after that, and then `TransitionSystem.Live`, that the liveness properties hold.
 -/
 
 namespace Murphi
@@ -55,10 +58,12 @@ structure Rules where
   invariants : List InvInst := []
   assumptions : List InvInst := []
   covers : List InvInst := []
+  liveness : List InvInst := []
 
 instance : Append Rules where
   append r₁ r₂ := ⟨r₁.rules ++ r₂.rules, r₁.startstates ++ r₂.startstates,
-    r₁.invariants ++ r₂.invariants, r₁.assumptions ++ r₂.assumptions, r₁.covers ++ r₂.covers⟩
+    r₁.invariants ++ r₂.invariants, r₁.assumptions ++ r₂.assumptions, r₁.covers ++ r₂.covers,
+    r₁.liveness ++ r₂.liveness⟩
 
 /-- Run a rule body: local declarations go on top of the store and are popped
 again afterwards, leaving only the `globals` slots. A `return` ends the body.
@@ -123,6 +128,12 @@ def Rule.denote (globals : Nat) (init : Store) :
       covers := [{
         name := name.getD ""
         holds := do evalCond e (← pre) }] }
+  -- Unlike a cover, each instance in a ruleset is a property; rumur reports
+  -- them by the message alone.
+  | .liveness name e, _, pre, _ => pure {
+      liveness := [{
+        name := name.getD ""
+        holds := do evalCond e (← pre) }] }
   | .ruleset qs rs, ctx, pre, bs => do
     let bss ← quantBindings qs ctx
     let insts ← bss.mapM fun bs' =>
@@ -157,6 +168,8 @@ structure TransitionSystem where
   coverNames : List String
   /-- A message identifies a cover (rumur identifies them by their position). -/
   coverNames_nodup : coverNames.Nodup
+  /-- The liveness properties, one per ruleset instance. -/
+  liveness : List InvInst
 
 /-- The denotation of a program. Fails only if the program is ill-formed
 (or if constant declarations fail to evaluate). -/
@@ -177,7 +190,7 @@ def Program.denote (p : Program) (cfg : Config := {}) : Except Err TransitionSys
   if h : p.covers.Nodup then
     return { globals, startstates := rs.startstates, rules := rs.rules, invariants := rs.invariants,
              assumptions := rs.assumptions, covers := rs.covers, coverNames := p.covers,
-             coverNames_nodup := h }
+             coverNames_nodup := h, liveness := rs.liveness }
   else
     let m := (p.covers.find? fun m => p.covers.count m > 1).getD ""
     throw (.static s!"two covers with the message {m.quote} (outside the supported fragment)")
@@ -206,36 +219,46 @@ def Fires (s s' : Store) : Prop :=
   ∃ r ∈ M.rules, r.guard.run s = .ok true ∧ r.action.run s = .ok ((), s')
 
 /-- A rule firing that leads to a state satisfying the assumptions. -/
-def Step (s s' : Store) : Prop :=
-  M.Fires s s' ∧ assumptionsHold s' M.assumptions = .ok true
+structure Step (s s' : Store) : Prop where
+  fires : M.Fires s s'
+  assumed : assumptionsHold s' M.assumptions = .ok true
 
 inductive Reachable : Store → Prop
   | start {st s} : st ∈ M.startstates → st.init = .ok s →
       assumptionsHold s M.assumptions = .ok true → Reachable s
   | step {s s'} : Reachable s → M.Step s s' → Reachable s'
 
-/-- A startstate without error: it gives a state whose assumptions evaluate, or
-ends in a failed `assume`. -/
-def StartOk (st : StartInst) : Prop :=
-  (∃ s, st.init = .ok s ∧ ∃ b, assumptionsHold s M.assumptions = .ok b) ∨
-    st.init = .error .assumption
+/-- A computation ends normally or in a failed `assume`. -/
+inductive EndsOk {α : Type} : Except Err α → Prop
+  | ok (a : α) : EndsOk (.ok a)
+  | assume : EndsOk (.error .assumption)
 
-/-- No error in a given state: invariants hold, global covers evaluate, guards
-evaluate, actions of enabled rules end normally (guards and actions may also
-end in a failed `assume`), and the assumptions evaluate in the states the rules
-lead to. -/
-def NoErrorAt (s : Store) : Prop :=
-  (∀ i ∈ M.invariants, i.holds.run s = .ok true) ∧
-  (∀ c ∈ M.covers, ∃ b, c.holds.run s = .ok b) ∧
-  (∀ r ∈ M.rules, ((∃ b, r.guard.run s = .ok b) ∨ r.guard.run s = .error .assumption) ∧
-    (r.guard.run s = .ok true →
-      (∃ s', r.action.run s = .ok ((), s')) ∨ r.action.run s = .error .assumption)) ∧
-  (∀ s', M.Fires s s' → ∃ b, assumptionsHold s' M.assumptions = .ok b)
+/-- A startstate without error. -/
+inductive StartOk (st : StartInst) : Prop
+  /-- It gives a state whose assumptions evaluate. -/
+  | init {s} : st.init = .ok s → (∃ b, assumptionsHold s M.assumptions = .ok b) → StartOk st
+  | assume : st.init = .error .assumption → StartOk st
+
+/-- No error in rule `r` in state `s`: its guard evaluates and, if it is enabled,
+its action ends normally. -/
+structure RuleOkAt (r : RuleInst) (s : Store) : Prop where
+  guard : EndsOk (r.guard.run s)
+  action : r.guard.run s = .ok true → EndsOk (r.action.run s)
+
+/-- No error in a given state. -/
+structure NoErrorAt (s : Store) : Prop where
+  invariants : ∀ i ∈ M.invariants, i.holds.run s = .ok true
+  /-- The global covers and liveness properties evaluate. -/
+  properties : ∀ c ∈ M.covers ++ M.liveness, ∃ b, c.holds.run s = .ok b
+  rules : ∀ r ∈ M.rules, RuleOkAt r s
+  /-- The assumptions evaluate in the states the rules lead to. -/
+  assumptions : ∀ s', M.Fires s s' → ∃ b, assumptionsHold s' M.assumptions = .ok b
 
 /-- The property Murphi checks (without deadlock detection): all startstates
 succeed and no error is reachable. -/
-def Safe : Prop :=
-  (∀ st ∈ M.startstates, M.StartOk st) ∧ ∀ s, M.Reachable s → M.NoErrorAt s
+structure Safe : Prop where
+  starts : ∀ st ∈ M.startstates, M.StartOk st
+  noError : ∀ s, M.Reachable s → M.NoErrorAt s
 
 /-- Deadlock freedom. Murphi calls a state deadlocked if no rule leads to a state
 different from it. As in rumur, a rule counts even if its state is dropped by an
@@ -265,6 +288,17 @@ inductive Hit (m : String) : Prop
 /-- Every cover is hit. -/
 def CoversHit : Prop :=
   ∀ m ∈ M.coverNames, M.Hit m
+
+/-- A state satisfying `p` can be reached from `s` (`EF p` in CTL). -/
+inductive CanReach (p : InvInst) : Store → Prop
+  | here {s} : p.holds.run s = .ok true → CanReach p s
+  | step {s s'} : M.Step s s' → CanReach p s' → CanReach p s
+
+/-- The liveness properties hold: from every reachable state, a state
+satisfying each of them can be reached. This is `AG EF p` in CTL, as rumur
+checks it, which is weaker than LTL's `G F p`: a path may avoid `p` forever. -/
+def Live : Prop :=
+  ∀ l ∈ M.liveness, ∀ s, M.Reachable s → M.CanReach l s
 
 end TransitionSystem
 

@@ -85,6 +85,7 @@ inductive Rule
   | invariant : Option String → Expr → Rule
   | assumption : Option String → Expr → Rule
   | cover : Option String → Expr → Rule
+  | liveness : Option String → Expr → Rule
   | ruleset : List Quantifier → List Rule → Rule
   | aliasrule : List Alias → List Rule → Rule
   deriving Inhabited

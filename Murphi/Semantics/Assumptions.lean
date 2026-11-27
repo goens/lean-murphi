@@ -3,9 +3,9 @@ import Murphi.Semantics.Runs
 /-!
 # Assumptions in properties
 
-An `assume` that fails while an invariant, a top-level assumption or a global
-cover is evaluated makes rumur drop the state, while the semantics reports an
-error. So that the two never disagree, such programs are outside the fragment.
+An `assume` that fails while an invariant, a top-level assumption, a global
+cover or a liveness property is evaluated makes rumur drop the state, while the
+semantics reports an error. So that the two never disagree, such programs are outside the fragment.
 The only way to reach an `assume` from an expression is through a call.
 -/
 
@@ -17,9 +17,10 @@ def Statement.isAssume : Statement → Bool
 
 mutual
 
-/-- The expressions of the invariants, top-level assumptions and global covers. -/
+/-- The expressions of the invariants, top-level assumptions, global covers and
+liveness properties. -/
 def Rule.properties : Rule → List Expr
-  | .invariant _ e | .assumption _ e | .cover _ e => [e]
+  | .invariant _ e | .assumption _ e | .cover _ e | .liveness _ e => [e]
   | .ruleset _ rs | .aliasrule _ rs => Rule.propertiesList rs
   | .simplerule .. | .startstate .. => []
 

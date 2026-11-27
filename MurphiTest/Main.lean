@@ -93,11 +93,13 @@ def errOutcome : Err → Outcome
 def leanOutcome : CheckResult → Outcome
   | .ok n => .ok n
   | .notHit m => .error s!"cover \"{m}\" not hit"
+  | .notLive "" => .error "liveness property violated"
+  | .notLive m => .error s!"liveness property \"{m}\" violated"
   | .incomplete n => .inconclusive s!"state bound reached after {n} states"
   | .error f _ =>
     match f with
     | .program e | .startstate _ e | .guard _ e | .action _ e | .invariant _ (some e)
-      | .assumption _ e | .cover _ e => errOutcome e
+      | .assumption _ e | .property _ e => errOutcome e
     -- rumur numbers unnamed invariants; the semantics does not.
     | .invariant "" none => .error "invariant failed"
     | .invariant name none => .error s!"invariant \"{name}\" failed"
@@ -136,7 +138,8 @@ def errorKind (msg : String) : String :=
     else if (msg.splitOn "reached without returning").length > 1 then "reached without returning"
     else if let some n := dropPrefix? msg "invariant " then
       if n.front.isDigit then "invariant failed" else msg
-    else if msg.startsWith "liveness property " then (msg.dropEndWhile (· == ':')).toString
+    else if let some n := dropPrefix? msg "liveness property " then
+      if n.front.isDigit then "liveness property violated" else (msg.dropEndWhile (· == ':')).toString
     else msg
   if assertion then s!"Assertion failed: {msg}" else msg
 

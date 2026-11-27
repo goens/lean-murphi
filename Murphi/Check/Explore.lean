@@ -4,9 +4,9 @@ import Murphi.Semantics.Program
 # Executable exploration of the transition system
 
 A small explicit-state explorer, used to test the semantics on examples against
-rumur. It decides `TransitionSystem.Safe`, `TransitionSystem.DeadlockFree` and
-`TransitionSystem.CoversHit` when it finishes within its bound on the number of
-states. It is written to be
+rumur. It decides `TransitionSystem.Safe`, `TransitionSystem.DeadlockFree`,
+`TransitionSystem.CoversHit` and `TransitionSystem.Live` when it finishes within
+its bound on the number of states. It is written to be
 proved correct rather than to be efficient: visited states are kept in a list.
 -/
 
@@ -23,17 +23,21 @@ inductive Failure
   | action (rule : String) (e : Err)
   /-- An assumption fails to evaluate in a state that a startstate or rule leads to. -/
   | assumption (name : String) (e : Err)
-  /-- A global cover fails to evaluate. -/
-  | cover (name : String) (e : Err)
+  /-- A global cover or liveness property fails to evaluate. -/
+  | property (name : String) (e : Err)
   /-- No enabled rule leads to a different state. -/
   | deadlock
   deriving Repr
 
 inductive CheckResult
-  /-- All reachable states were explored without errors, and every cover was hit. -/
+  /-- All reachable states were explored without errors, every cover was hit and
+  every liveness property holds. -/
   | ok (states : Nat)
   /-- All reachable states were explored without errors, but a cover was never hit. -/
   | notHit (cover : String)
+  /-- All reachable states were explored without errors and every cover was hit,
+  but a liveness property does not hold. -/
+  | notLive (property : String)
   /-- An error was found, in a given state unless it is about the whole program
   or a startstate. -/
   | error (f : Failure) (state : Option Store)
@@ -71,12 +75,12 @@ def checkInvariants (s : Store) : List InvInst → Except Failure Unit
     | .ok false => throw (.invariant i.name none)
     | .error e => throw (.invariant i.name (some e))
 
-def checkCovers (s : Store) : List InvInst → Except Failure Unit
+def checkProperties (s : Store) : List InvInst → Except Failure Unit
   | [] => pure ()
   | c :: cs =>
     match c.holds.run s with
-    | .ok _ => checkCovers s cs
-    | .error e => throw (.cover c.name e)
+    | .ok _ => checkProperties s cs
+    | .error e => throw (.property c.name e)
 
 /-- The states that the enabled rules lead to. -/
 def successors (s : Store) : List RuleInst → Except Failure (List Store)
@@ -105,7 +109,7 @@ def filterAssumed : List Store → Except Failure (List Store)
 those of them that satisfy the assumptions. -/
 def expand (s : Store) : Except Failure (List Store × List Store) := do
   checkInvariants s M.invariants
-  checkCovers s M.covers
+  checkProperties s (M.covers ++ M.liveness)
   let succs ← successors s M.rules
   return (succs, ← M.filterAssumed succs)
 
@@ -144,19 +148,48 @@ def hits (states : List Store) : List String :=
         | .error _ => []
       else []
 
+/-- The states a step leads to from `s`, if it has no error. -/
+def keptSuccs (s : Store) : List Store :=
+  match M.expand s with
+  | .ok (_, kept) => kept
+  | .error _ => []
+
+/-- The states among `states` that can reach `set`, adding those with a step
+into it until there are no more, in at most `fuel` rounds. -/
+def reaching (states : List Store) : Nat → List Store → Option (List Store)
+  | 0, _ => none
+  | fuel + 1, set =>
+    let new := states.filter fun s => s ∉ set && (M.keptSuccs s).any (· ∈ set)
+    if new.isEmpty then some set else reaching states fuel (new ++ set)
+
+/-- Check that every state in `states` can reach a state satisfying each of the
+liveness properties `ls`. -/
+def checkLive (states : List Store) : List InvInst → Except CheckResult Unit
+  | [] => pure ()
+  | l :: ls =>
+    match M.reaching states (states.length + 1) (states.filter (isOkTrue <| l.holds.run ·)) with
+    | none => throw (.incomplete states.length)
+    | some set => if states.all (· ∈ set) then checkLive states ls else throw (.notLive l.name)
+
+/-- The checks once all reachable `states` are explored without error: covers,
+then liveness properties, as in rumur. -/
+def finish (states : List Store) : CheckResult :=
+  match M.coverNames.find? (· ∉ M.hits states) with
+  | some m => .notHit m
+  | none =>
+    match M.checkLive states M.liveness with
+    | .error r => r
+    | .ok () => .ok states.length
+
 /-- Explore at most `maxStates` states, checking for deadlocks if `deadlock`
-(rumur's `--deadlock-detection`, whose default is Murphi's definition). As in
-rumur, covers are checked last, once the other checks find no error. -/
+(rumur's `--deadlock-detection`, whose default is Murphi's definition). -/
 def explore (deadlock := true) (maxStates := 10000) : CheckResult :=
   match M.initStates M.startstates with
   | .error f => .error f none
   | .ok inits =>
     match bfs M deadlock maxStates (enqueue [] [] inits).1 (enqueue [] [] inits).2 with
     | .error r => r
-    | .ok states =>
-      match M.coverNames.find? (· ∉ M.hits states) with
-      | some m => .notHit m
-      | none => .ok states.length
+    | .ok states => M.finish states
 
 end TransitionSystem
 
