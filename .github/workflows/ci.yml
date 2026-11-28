@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      # The differential tests need rumur, at the commit the semantics follow
+      # (see DIFFERENCES.md), where the tests and the README expect it.
+      - name: Install rumur's dependencies
+        run: sudo apt-get update && sudo apt-get install -y bison flex libfl-dev cmake libgmp-dev
+
+      - name: Cache rumur
+        id: cache-rumur
+        uses: actions/cache@v4
+        with:
+          path: rumur/build/rumur/rumur
+          key: rumur-903a90cc783f0081d047c09fba2598839f19bd68-ubuntu-24.04
+
+      - name: Build rumur
+        if: steps.cache-rumur.outputs.cache-hit != 'true'
+        run: |
+          git clone https://github.com/Smattr/rumur rumur
+          git -C rumur checkout 903a90cc783f0081d047c09fba2598839f19bd68
+          cmake -S rumur -B rumur/build -DCMAKE_BUILD_TYPE=Release
+          cmake --build rumur/build --target rumur --parallel
+
+      # Builds the library and runs `lake test`.
+      - uses: leanprover/lean-action@v1
+
+      - name: rumur against the expectations in tests/rumur
+        run: bash tests/rumur/run.sh
+
+      - name: lake exe murphi
+        run: lake exe murphi tests/rumur/mutex.m

@@ -17,6 +17,7 @@ inductive TypeExpr
   | enum : List ID → TypeExpr
   | record : List Decl → TypeExpr -- Note: this is more premissive than the grammar, should be ok though
   | array : TypeExpr → TypeExpr → TypeExpr
+  | scalarset : Expr → TypeExpr
   deriving Inhabited
 
 inductive Formal
@@ -42,6 +43,7 @@ inductive Expr
   | existential : Quantifier → Expr → Expr
   | binop : BinOp → Expr → Expr → Expr
   | negation : Expr → Expr
+  | unaryMinus : Expr → Expr
   | conditional : Expr → Expr → Expr → Expr
   deriving Inhabited
 
@@ -65,6 +67,8 @@ inductive Statement
   | clearstmt : Designator → Statement
   | errorstmt : String → Statement
   | assertstmt : Expr → String → Statement
+  | assume : Expr → String → Statement
+  | cover : Expr → String → Statement
   | putstmtexp : Expr → Statement
   | putstmtstr : String → Statement
   | returnstmt : Option Expr → Statement
@@ -79,6 +83,9 @@ inductive Rule
   | simplerule : Option String → Option Expr → List Decl → List Statement → Rule
   | startstate : Option String → List Decl → List Statement → Rule
   | invariant : Option String → Expr → Rule
+  | assumption : Option String → Expr → Rule
+  | cover : Option String → Expr → Rule
+  | liveness : Option String → Expr → Rule
   | ruleset : List Quantifier → List Rule → Rule
   | aliasrule : List Alias → List Rule → Rule
   deriving Inhabited
@@ -86,9 +93,8 @@ inductive Rule
 end -- mutual
 
 structure Program where
-  constdecls : List Decl
-  typedecls : List Decl
-  vardecls : List Decl
+  /-- In the order of the source, as constants may refer to enum values. -/
+  decls : List Decl
   procdecls  : List ProcDecl
   rules   : List Rule
 

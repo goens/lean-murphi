@@ -1,0 +1,121 @@
+alias-reference         ok 6
+assume-in-invariant     ok 2
+  lean reject -- an assume reached from an invariant is outside the fragment
+assume-property-no-deadlock ok 1
+assume-property-undefined error read of undefined value
+assume-startstate       ok 1
+assume-stmt-deadlock    error deadlock
+builtin-redeclare-boolean reject
+builtin-redeclare-true  reject
+builtin-shadow-true     ok 1
+call-wrong-arity        reject
+check-array-index-mismatch reject
+check-bool-to-range     reject
+check-copy-undefined    error read of undefined value
+check-copy-undefined-array ok 1
+check-copy-undefined-record ok 1
+check-enum-mismatch     reject
+check-range-above       error out-of-range value
+check-range-below       error out-of-range value
+check-range-bounds      ok 1
+check-range-element     error out-of-range value
+check-record-field-mismatch reject
+check-record-to-scalar  reject
+clear                   ok 1
+compare-records         ok 2
+  lean reject -- comparisons of records are outside the fragment
+compare-undefined       error read of undefined value
+conditional-mixed-types ok 3
+  lean reject -- branches of ?: with incompatible types are rejected
+counter                 ok 4
+counter-overflow        error out-of-range value
+cover-assume            ok 1
+  lean reject -- cover statements with assumptions are outside the fragment
+cover-assume-global     ok 2
+  lean reject -- cover statements with assumptions are outside the fragment
+cover-duplicate         error cover "x" not hit
+  lean reject -- covers with the same message are outside the fragment
+cover-function          ok 1
+  lean reject -- cover statements in functions are outside the fragment
+cover-order             error cover "x was 2" not hit
+cover-procedure         ok 4
+cover-ruleset           ok 1
+cover-undefined         error read of undefined value
+duplicate-parameter-local reject
+enum-in-bound           ok 2
+  lean reject -- enumeration constants are declared after the whole type
+enum-named-type-shadow  ok 1
+enum-parameter-type     ok 2
+for-default-step-down   ok 1
+for-step-wrong-direction error infinite loop due to step being in the wrong direction
+function-writes-global  ok 2
+  lean reject -- functions with side effects are outside the fragment
+int-auto-int8-no-underflow ok 1
+int-auto-uint8-underflow error integer overflow in subtraction
+  lean error deadlock -- --value-type auto is not mirrored: no overflow in int32 (64 bits)
+int-int32-no-underflow  error deadlock
+int-int8-add-overflow   error integer overflow in addition
+int-int8-const-decl-wraps ok 1
+  lean reject -- constants that cannot be evaluated without overflow are not well-formed
+int-int8-const-expr-overflow error integer overflow in addition
+int-int8-div-overflow   error integer overflow in division
+int-int8-literal-in-expr error integer overflow in subtraction
+  lean reject -- literals that do not fit the value type are not well-formed
+int-int8-literal-unreachable ok 1
+  lean reject -- literals that do not fit the value type are not well-formed
+int-int8-literal-wraps  error out-of-range value
+  lean reject -- literals that do not fit the value type are not well-formed
+int-int8-local-const-wraps ok 1
+  lean reject -- constants that cannot be evaluated without overflow are not well-formed
+int-int8-mod-min        ok 2
+int-int8-neg-literal-parens ok 1
+int-int8-neg-overflow   error integer overflow in negation
+isundefined-declare     reject
+isundefined-expression  reject
+liveness-after-cover    error cover "x is 1" not hit
+liveness-assume         error liveness property "x is 2" violated
+liveness-ef             ok 2
+liveness-ruleset        error liveness property "x is i" violated
+liveness-sink           error liveness property "x is 0" violated
+liveness-undefined      error read of undefined value
+liveness-unnamed        error liveness property violated
+local-empty-range       reject
+mutex                   ok 8
+mutex-broken            error invariant "mutex" failed
+procedure-in-expression reject
+purity-alias            ok 1
+  lean reject -- functions with side effects are outside the fragment
+purity-calls            ok 1
+  lean reject -- functions with side effects are outside the fragment
+purity-var              ok 1
+  lean reject -- functions with side effects are outside the fragment
+purity-writes           ok 1
+  lean reject -- functions with side effects are outside the fragment
+recursion               ok 1
+return-bare-in-function reject
+return-bare-in-rule     ok 2
+return-value-in-procedure reject
+return-value-in-rule    reject
+ruleset-nonconstant     reject
+scalarset-symmetry      ok 8
+selectors               ok 2
+type-assignment-unreachable reject
+type-case-label         reject
+type-condition-unreachable reject
+type-field-unreachable  reject
+type-index-unreachable  reject
+type-return-unreachable reject
+type-scalarset-bounds   reject
+type-var-argument-range reject
+undefine-dedup          ok 3
+undefined-argument-read error read of undefined value
+undefined-argument-unread ok 2
+undefined-read          error read of undefined value
+unknown-symbol-unreachable reject
+value-semantics         ok 2
+while-loop              ok 1
+write-constant-unreachable reject
+write-loop-variable     ok 2
+  lean reject -- writes to loop variables are outside the fragment
+write-ruleset-variable  ok 2
+  lean reject -- writes to ruleset variables are outside the fragment

@@ -20,6 +20,7 @@ declare_syntax_cat decl
 declare_syntax_cat var_decls
 declare_syntax_cat const_decls
 declare_syntax_cat type_decls
+declare_syntax_cat decl_section
 declare_syntax_cat var_decl
 declare_syntax_cat const_decl
 declare_syntax_cat type_decl
@@ -40,8 +41,8 @@ syntax (name := justparam2) "£(" ident ")" : justparam
 
 syntax "var" paramident,+ ":" type_expr : formal
 syntax  paramident,+ ":" type_expr : formal
-syntax "procedure" paramident "(" sepBy(formal,";") ")" ";" (var_decls* "begin")* mur_statement* patternIgnore("end" <|> "endprocedure") : proc_decl
-syntax "function" paramident "(" sepBy(formal,";",";",allowTrailingSep) ")" ":" type_expr ";" (var_decls* "begin")? (statements)? patternIgnore("end" <|> "endfunction") : proc_decl
+syntax "procedure" paramident "(" sepBy(formal,";",";",allowTrailingSep) ")" ";" (decl_section* "begin")? (statements)? patternIgnore("end" <|> "endprocedure") : proc_decl
+syntax "function" paramident "(" sepBy(formal,";",";",allowTrailingSep) ")" ":" type_expr ";" (decl_section* "begin")? (statements)? patternIgnore("end" <|> "endfunction") : proc_decl
 
 syntax paramident : designator
 syntax designator "." paramident : designator
@@ -52,15 +53,19 @@ syntax designator ":=" mur_expr : mur_statement
 syntax "if" mur_expr "then" statements
        ("elsif" mur_expr "then" statements)*
        ("else" sepBy(mur_statement,";",";",allowTrailingSep))? patternIgnore("endif" <|> "end") : mur_statement
-syntax "switch" mur_expr ("case" mur_expr,+ ":" mur_statement*)* ("else" mur_statement*)? ("end" <|> "endswitch") : mur_statement
+syntax "switch" mur_expr ("case" mur_expr,+ ":" sepBy(mur_statement,";",";",allowTrailingSep))*
+       ("else" sepBy(mur_statement,";",";",allowTrailingSep))? patternIgnore("end" <|> "endswitch") : mur_statement
 syntax "for" quantifier "do" sepBy(mur_statement,";","; ",allowTrailingSep) patternIgnore("end" <|> "endfor") : mur_statement
 syntax "while" mur_expr "do" sepBy(mur_statement,";",";",allowTrailingSep) patternIgnore("end" <|> "endwhile") : mur_statement
 syntax "alias" sepBy(mur_alias,";",";",allowTrailingSep) "do" statements patternIgnore("end" <|> "endalias") : mur_statement
-syntax paramident "(" mur_expr,+ ")" : mur_statement
+syntax paramident "(" mur_expr,* ")" : mur_statement
 syntax "clear" designator : mur_statement
 syntax "error" str : mur_statement
 syntax "assert" mur_expr (str)? : mur_statement
-syntax "put" (mur_expr <|> str) : mur_statement
+syntax "assume" (str)? mur_expr : mur_statement
+syntax "cover" (str)? mur_expr : mur_statement
+syntax "put" mur_expr : mur_statement
+syntax "put" str : mur_statement
 syntax "return" (mur_expr)? : mur_statement
 syntax "undefine" ident : mur_statement
 syntax justparam : statements
@@ -69,13 +74,14 @@ syntax justparam ";" : statements
 syntax mur_statement ";" statements : statements
 syntax justparam ";" statements : statements
 syntax paramident ":" mur_expr : mur_alias
-syntax "rule" (paramstr)? (mur_expr "==>")? (var_decls* "begin")? statements patternIgnore("end" <|> "endrule") : mur_rule
--- commenting this out with the above removes the errors on individual statements, which makes no sense to me
--- syntax  "rule" (str)? (expr "==>")? (decl* "begin")? statement* "end" : mur_rule
-syntax  "startstate" (str)? (var_decls* "begin")? statements patternIgnore("end" <|> "endstartstate") : mur_rule
+syntax "rule" (paramstr)? (mur_expr "==>")? (decl_section* "begin")? (statements)? patternIgnore("end" <|> "endrule") : mur_rule
+syntax "startstate" (str)? (decl_section* "begin")? (statements)? patternIgnore("end" <|> "endstartstate") : mur_rule
 syntax "invariant" (str)? mur_expr : mur_rule
+syntax "assume" (str)? mur_expr : mur_rule
+syntax "cover" (str)? mur_expr : mur_rule
+syntax "liveness" (str)? mur_expr : mur_rule
 syntax "ruleset" sepBy1(quantifier,";") "do" sepBy(mur_rule,";",";",allowTrailingSep) patternIgnore("end" <|> "endruleset") : mur_rule -- TODO: see if we need to add (";")?
-syntax "alias" sepBy1(mur_alias,";") "do" sepBy(mur_rule,";") patternIgnore("end" <|> "endalias"): mur_rule
+syntax "alias" sepBy1(mur_alias,";",";",allowTrailingSep) "do" sepBy(mur_rule,";",";",allowTrailingSep) patternIgnore("end" <|> "endalias"): mur_rule
 syntax justparam : mur_expr
 syntax "(" mur_expr ")" : mur_expr
 syntax designator : mur_expr
@@ -83,40 +89,49 @@ syntax num : mur_expr
 syntax paramident "(" mur_expr,* ")" : mur_expr -- still don't know what "actuals" are
 syntax "forall" quantifier "do" mur_expr patternIgnore("end" <|> "endforall") : mur_expr
 syntax "exists" quantifier "do" mur_expr patternIgnore("end" <|> "endexists") : mur_expr
-syntax mur_expr "+" mur_expr : mur_expr
-syntax mur_expr "-" mur_expr : mur_expr
-syntax mur_expr "*" mur_expr : mur_expr
-syntax mur_expr "/" mur_expr : mur_expr
-syntax mur_expr "%" mur_expr : mur_expr
-syntax mur_expr "|" mur_expr : mur_expr
-syntax mur_expr "&" mur_expr : mur_expr
-syntax mur_expr "->" mur_expr : mur_expr
-syntax mur_expr "<" mur_expr : mur_expr
-syntax mur_expr "<=" mur_expr : mur_expr
-syntax mur_expr ">" mur_expr : mur_expr
-syntax mur_expr ">=" mur_expr : mur_expr
-syntax mur_expr "=" mur_expr : mur_expr
-syntax mur_expr "!=" mur_expr : mur_expr
-syntax "!" mur_expr : mur_expr
-syntax mur_expr "?" mur_expr ":" mur_expr : mur_expr
+-- Precedences and associativity as in rumur's parser.
+-- Unary minus and plus bind like `*` (`-a * b` is `(-a) * b`), but may be the
+-- right operand of any binary operator (`a / -1`).
+syntax:max "-" mur_expr:81 : mur_expr
+syntax:max "+" mur_expr:81 : mur_expr
+syntax:80 mur_expr:80 "*" mur_expr:81 : mur_expr
+syntax:80 mur_expr:80 "/" mur_expr:81 : mur_expr
+syntax:80 mur_expr:80 "%" mur_expr:81 : mur_expr
+syntax:70 mur_expr:70 "+" mur_expr:71 : mur_expr
+syntax:70 mur_expr:70 "-" mur_expr:71 : mur_expr
+syntax:60 mur_expr:61 "<" mur_expr:61 : mur_expr
+syntax:60 mur_expr:61 "<=" mur_expr:61 : mur_expr
+syntax:60 mur_expr:61 ">" mur_expr:61 : mur_expr
+syntax:60 mur_expr:61 ">=" mur_expr:61 : mur_expr
+syntax:60 mur_expr:61 "=" mur_expr:61 : mur_expr
+syntax:60 mur_expr:61 "!=" mur_expr:61 : mur_expr
+syntax:50 "!" mur_expr:50 : mur_expr
+syntax:40 mur_expr:40 "&" mur_expr:41 : mur_expr
+syntax:30 mur_expr:30 "|" mur_expr:31 : mur_expr
+syntax:20 mur_expr:21 "->" mur_expr:21 : mur_expr
+syntax:10 mur_expr:11 "?" mur_expr ":" mur_expr:11 : mur_expr
 syntax paramident : type_expr
 syntax mur_expr ".." mur_expr : type_expr
 syntax "enum" "{" paramident,+ "}" : type_expr
 syntax "record" sepBy(var_decl,";",";",allowTrailingSep) patternIgnore("endrecord" <|> "end") : type_expr
 syntax "array" "[" type_expr "]" "of" type_expr : type_expr
+syntax "scalarset" "(" mur_expr ")" : type_expr
 syntax (name := vardecl) paramident,+ ":" type_expr : var_decl
 syntax (name := constdecl) paramident ":" mur_expr : const_decl
 syntax (name := typedecl) paramident ":" type_expr : type_decl
 syntax "const" sepBy(const_decl,";",";",allowTrailingSep) : const_decls
 syntax "type" sepBy(type_decl,";",";",allowTrailingSep) : type_decls
 syntax "var" sepBy(var_decl,";",";",allowTrailingSep) : var_decls
+syntax const_decls : decl_section
+syntax type_decls : decl_section
+syntax var_decls : decl_section
 syntax (name := constdeclp) justparam : const_decl
 syntax (name := vardeclp) justparam : var_decl
 syntax (name := typedeclp) justparam : type_decl
 syntax justparam : decl
 syntax justparam : proc_decl
 syntax justparam : mur_rule
-syntax const_decls type_decls var_decls sepBy(proc_decl,";",";",allowTrailingSep) sepBy(mur_rule,";",";",allowTrailingSep) : program
+syntax decl_section* sepBy(proc_decl,";",";",allowTrailingSep) sepBy(mur_rule,";",";",allowTrailingSep) : program
 
 syntax "[murϕ|" proc_decl "]" : term
 syntax "[murϕ|" designator "]" : term
@@ -147,6 +162,7 @@ syntax "[murϕ_var_decl|" var_decl "]" : term
 syntax "[murϕ_var_decls|" var_decls "]" : term
 syntax "[murϕ_type_decls|" type_decls "]" : term
 syntax "[murϕ_const_decls|" const_decls "]" : term
+syntax "[murϕ_decl_section|" decl_section "]" : term
 
 macro_rules
   | `([murϕ| $x:proc_decl  ]) => `(proc_decl| $x)
@@ -178,6 +194,7 @@ macro_rules
   | `([murϕ_var_decls| $x:var_decls]) => `(var_decls| $x)
   | `([murϕ_const_decls| $x:const_decls]) => `(const_decls| $x)
   | `([murϕ_type_decls| $x:type_decls]) => `(type_decls| $x)
+  | `([murϕ_decl_section| $x:decl_section]) => `(decl_section| $x)
 
 
 abbrev TMacro α := TSyntax α → MacroM Term
@@ -309,8 +326,9 @@ def  expandSimpleQuantifierMacro : Lean.Macro
 def expandQuantifierAssign : Lean.Macro
   | `(quantifier| $x:paramident := $e₁ to $e₂ $[by $e₃]?) => do
     let x' <- expandParamIdent x
-    -- TODO: deal with e₃
-    `(Quantifier.assign $x' [murϕ_expr| $e₁] [murϕ_expr| $e₂] none)
+    match e₃ with
+    | some e₃ => `(Quantifier.assign $x' [murϕ_expr| $e₁] [murϕ_expr| $e₂] (some [murϕ_expr| $e₃]))
+    | none => `(Quantifier.assign $x' [murϕ_expr| $e₁] [murϕ_expr| $e₂] none)
   | _ => Lean.Macro.throwUnsupported
 
 --def expandQuantifier := expandSimpleQuantifier >=> expandQuantifierAssign
@@ -323,6 +341,18 @@ macro_rules
   | `(const_decls| const $[$constdecls];*) => do
    foldlSyntaxArrayJoin constdecls expandConstDecl
   | `(decl| $p:justparam) => do `($(← expandJustParam p))
+  | `(decl_section| $ds:const_decls) => `([murϕ_const_decls| $ds])
+  | `(decl_section| $ds:type_decls) => `([murϕ_type_decls| $ds])
+  | `(decl_section| $ds:var_decls) => `([murϕ_var_decls| $ds])
+
+/-- The local declarations of a body, which are optional and end with `begin`. -/
+def expandLocalDecls : Option (TSyntaxArray `decl_section) → MacroM Term
+  | none => `([])
+  | some ds => do `(List.flatten $(← mapSyntaxArray ds λ d => `([murϕ_decl_section| $d])))
+
+def expandOptStatements : Option (TSyntax `statements) → MacroM Term
+  | none => `([])
+  | some ss => `([murϕ_statements| $ss])
 
 macro_rules
   | `(type_expr| $x:paramident) => do `(TypeExpr.previouslyDefined $(← expandParamIdent x))
@@ -330,38 +360,45 @@ macro_rules
   | `(type_expr| enum { $[$ids],*} ) => do `(TypeExpr.enum $(← mapSyntaxArray ids expandParamIdent))
   | `(type_expr| record $[$decls];* end ) => do `(TypeExpr.record $(← foldlSyntaxArrayJoin decls λ d => `([murϕ_var_decl| $d]) ) )
   | `(type_expr| array[$t₁] of $t₂) => do `(TypeExpr.array [murϕ_type_expr| $t₁] [murϕ_type_expr| $t₂])
+  | `(type_expr| scalarset($n)) => `(TypeExpr.scalarset [murϕ_expr| $n])
 
 
 macro_rules
-  | `(mur_rule| rule $(x)? $e ==> $(vds)* begin $stmts end) => do
+  | `(mur_rule| rule $(x)? $[$e ==>]? $[$[$ds]* begin]? $[$stmts]? end) => do
     let xSyn <- match x with
       | none => `(none)
       | some x' =>
         let expanded <- expandParamStr x'
         `(some $expanded)
-    let dsSyn ← mapSyntaxArray vds λ d => `([murϕ_var_decls| $d])
-    `([Rule.simplerule $xSyn [murϕ_expr| $e] (List.flatten $dsSyn) [murϕ_statements| $stmts]])
+    let guardSyn ← match e with
+      | none => `(none)
+      | some e => `(some [murϕ_expr| $e])
+    `([Rule.simplerule $xSyn $guardSyn $(← expandLocalDecls ds) $(← expandOptStatements stmts)])
   | `(mur_rule| ruleset $[$quantifiers];* do $[$rules];* endruleset ) => do
     let qs <- mapSyntaxArray quantifiers λ q => `([murϕ_quantifier| $q])
     let rs <- foldlSyntaxArrayJoin rules λ r => `([murϕ_rule| $r])
     `([Rule.ruleset $qs $rs])
   | `(mur_rule| invariant $[$s]? $e) => match s with
-    | none => `(Rule.invariant none [murϕ_expr| $e])
+    | none => `([Rule.invariant none [murϕ_expr| $e]])
     | some str => `([Rule.invariant (some $str) [murϕ_expr| $e]])
-  | `(mur_rule| startstate $[$name]? $[$decls]* begin $stmts end) => do
-    let dsSyn ← mapSyntaxArray decls λ d => `([murϕ_var_decls| $d])
+  | `(mur_rule| assume $[$s]? $e) => match s with
+    | none => `([Rule.assumption none [murϕ_expr| $e]])
+    | some str => `([Rule.assumption (some $str) [murϕ_expr| $e]])
+  | `(mur_rule| cover $[$s]? $e) => match s with
+    | none => `([Rule.cover none [murϕ_expr| $e]])
+    | some str => `([Rule.cover (some $str) [murϕ_expr| $e]])
+  | `(mur_rule| liveness $[$s]? $e) => match s with
+    | none => `([Rule.liveness none [murϕ_expr| $e]])
+    | some str => `([Rule.liveness (some $str) [murϕ_expr| $e]])
+  | `(mur_rule| startstate $[$name]? $[$[$ds]* begin]? $[$stmts]? end) => do
     let nameSyn ← match name with
       | none => `(none)
       | some str => `(some $str)
-     `([Rule.startstate $nameSyn $dsSyn [murϕ_statements| $stmts]])
-  | `(mur_rule| startstate $[$name:str]? $stmts:statements end) => do
-    let nameSyn ← match name with
-      | none => `(none)
-      | some str => `(some $str)
-    `([Rule.startstate $nameSyn [] [murϕ_statements| $stmts]])
+    `([Rule.startstate $nameSyn $(← expandLocalDecls ds) $(← expandOptStatements stmts)])
+  | `(mur_rule| alias $[$aliases];* do $[$rules];* endalias) => do
+    let aliasesSyn ← mapSyntaxArray aliases λ a => `([murϕ_alias| $a])
+    `([Rule.aliasrule $aliasesSyn $(← foldlSyntaxArrayJoin rules λ r => `([murϕ_rule| $r]))])
   | `(mur_rule| $p:justparam) => do `($(← expandJustParam p))
-
-syntax  "startstate" (str)? (decl "begin")? statements ("end" <|> "endstartstate") : mur_rule
 
 macro_rules
   | `(statements| $stmt:justparam ;) => do `( [ $(← expandJustParam stmt) ])
@@ -387,9 +424,21 @@ macro_rules
   | `(mur_expr| $x = $y) => `(Murphi.Expr.binop "=" [murϕ_expr| $x] [murϕ_expr| $y])
   | `(mur_expr| $x != $y) => `(Murphi.Expr.binop "!=" [murϕ_expr| $x] [murϕ_expr| $y])
   | `(mur_expr| !$x) => `(Murphi.Expr.negation [murϕ_expr| $x])
+  | `(mur_expr| -$x) => `(Murphi.Expr.unaryMinus [murϕ_expr| $x])
+  -- As in rumur, unary plus is dropped by the parser.
+  | `(mur_expr| +$x) => `([murϕ_expr| $x])
+  | `(mur_expr| $c ? $x : $y) => `(Murphi.Expr.conditional [murϕ_expr| $c] [murϕ_expr| $x] [murϕ_expr| $y])
+  | `(mur_expr| forall $q do $e endforall) => `(Murphi.Expr.universal [murϕ_quantifier| $q] [murϕ_expr| $e])
+  | `(mur_expr| exists $q do $e endexists) => `(Murphi.Expr.existential [murϕ_quantifier| $q] [murϕ_expr| $e])
   | `(mur_expr| ($e:mur_expr)) => `([murϕ_expr| $e])
   | `(mur_expr| $x:designator ) => `(Murphi.Expr.designator [murϕ_designator| $x])
-  | `(mur_expr| $x:num ) => `(Murphi.Expr.integerConst $x)
+  | `(mur_expr| $x:num ) => do
+    -- Only decimal and hexadecimal literals read as in rumur: it reads a
+    -- leading zero as octal, and rejects Lean's `0b` and `0o`.
+    let text := (x.raw.isLit? numLitKind).getD ""
+    if text.startsWith "0" && text.length > 1 && !text.startsWith "0x" then
+      Macro.throwErrorAt x s!"the literal {text} is not supported: rumur reads it differently"
+    `(Murphi.Expr.integerConst $x)
   | `(mur_expr| $x:paramident($es:mur_expr,*) ) => do
     let args <- mapSyntaxArray es.getElems λ e => `([murϕ_expr|$e])
     `(Murphi.Expr.call $(← expandParamIdent x) $args)
@@ -406,7 +455,15 @@ macro_rules
         `(Designator.mk $(quote name.toString) $(quote namesStxList))
   | `(designator| $x:paramident ) => do `(Designator.mk $(← expandParamIdent x) [])
   | `(designator| $d:designator [$e:mur_expr] ) => `(Designator.cons [murϕ_designator| $d] $ Sum.inr [murϕ_expr| $e])
-  | `(designator| $d:designator.$x:paramident ) => do `(Designator.cons [murϕ_designator| $d] $ Sum.inl $(← expandParamIdent x))
+  | `(designator| $d:designator.$x:paramident ) => do
+    match x with
+    -- `a[i].b.c` is read as `a[i]` followed by the single identifier `b.c`.
+    | `(paramident| $i:ident) => do
+      let init : Term ← `([murϕ_designator| $d])
+      let des : Term ← i.getId.components.foldlM (init := init) fun des f =>
+        `(Designator.cons $des $ Sum.inl $(quote f.toString))
+      return des
+    | _ => `(Designator.cons [murϕ_designator| $d] $ Sum.inl $(← expandParamIdent x))
 
 macro_rules
   | `(mur_statement| $x:designator := $y ) => `(Statement.assignment [murϕ_designator| $x] [murϕ_expr| $y])
@@ -429,9 +486,25 @@ macro_rules
     | some strSyn => strSyn
     | none => Lean.quote ""
   `(Statement.assertstmt [murϕ_expr| $e] $strSyn)
+  | `(mur_statement| assume $[$s]? $e) =>
+  `(Statement.assume [murϕ_expr| $e] $(s.getD (Lean.quote "")))
+  | `(mur_statement| cover $[$s]? $e) =>
+  `(Statement.cover [murϕ_expr| $e] $(s.getD (Lean.quote "")))
+  | `(mur_statement| switch $e $[case $[$vss],* : $[$sss];*]* $[else $[$opElses];*]? endswitch) => do
+    let cases ← vss.zip sss |>.toList.mapM λ (vs, ss) => do
+      `(($(← mapSyntaxArray vs λ v => `([murϕ_expr| $v])),
+         $(← mapSyntaxArray ss λ s => `([murϕ_statement| $s]))))
+    let elsesSyntax ← mapSyntaxArray (opElses.getD #[]) λ s => `([murϕ_statement| $s])
+    `(Statement.switchstmt [murϕ_expr| $e] $(Lean.quote cases) $elsesSyntax)
+  | `(mur_statement| put $e:mur_expr) => `(Statement.putstmtexp [murϕ_expr| $e])
+  | `(mur_statement| put $s:str) => `(Statement.putstmtstr $s)
   | `(mur_statement| error $msg) => `(Statement.errorstmt $msg)
   | `(mur_statement| return $[$exp]?) => match exp with | none => `(Statement.returnstmt none) | some e => `(Statement.returnstmt (some [murϕ_expr| $e]))
   | `(mur_statement| undefine $id ) => `(Statement.undefine $(quote id.getId.toString))
+  | `(mur_statement| clear $d ) => `(Statement.clearstmt [murϕ_designator| $d])
+  | `(mur_statement| $p:paramident($es:mur_expr,*) ) => do
+    let args <- mapSyntaxArray es.getElems λ e => `([murϕ_expr| $e])
+    `(Statement.proccall $(← expandParamIdent p) $args)
   | `(mur_statement| alias $[$aliases];* do $stmts endalias) => do
     let aliasesSyn ← mapSyntaxArray aliases λ a => `([murϕ_alias| $a ])
     `(Statement.aliasstmt $aliasesSyn [murϕ_statements| $stmts])
@@ -445,27 +518,23 @@ macro_rules
     `(Formal.mk false $(ids) [murϕ_type_expr| $te])
 
 macro_rules
-  | `(proc_decl| function $pi ($[$formals:formal];*) : $te; $[$decls:var_decls]* begin $[$opStmts:statements]? end) => do
+  | `(proc_decl| function $pi ($[$formals:formal];*) : $te; $[$[$ds]* begin]? $[$stmts]? end) => do
     let formalsSyn ← mapSyntaxArray formals λ f => `([murϕ_formal| $f])
-    let declsArray : Array Term ← decls.mapM λ d => `([murϕ_var_decls| $d])
-    let declsSyn : Term ← `(List.flatten $(Lean.quote declsArray.toList))
-    let stmts ← match opStmts with | none => `([]) | some ss => `([murϕ_statements| $ss])
-    `([ProcDecl.function $(← expandParamIdent pi) $formalsSyn [murϕ_type_expr| $te] $declsSyn $stmts])
-  | `(proc_decl| function $pi ($[$formals:formal];*) : $te;  $[$opStmts:statements]? end) => do
+    `([ProcDecl.function $(← expandParamIdent pi) $formalsSyn [murϕ_type_expr| $te]
+        $(← expandLocalDecls ds) $(← expandOptStatements stmts)])
+  | `(proc_decl| procedure $pi ($[$formals:formal];*); $[$[$ds]* begin]? $[$stmts]? end) => do
     let formalsSyn ← mapSyntaxArray formals λ f => `([murϕ_formal| $f])
-    let stmts ← match opStmts with | none => `([]) | some ss => `([murϕ_statements| $ss])
-    `([ProcDecl.function $(← expandParamIdent pi) $formalsSyn [murϕ_type_expr| $te] [] $stmts])
+    `([ProcDecl.procedure $(← expandParamIdent pi) $formalsSyn
+        $(← expandLocalDecls ds) $(← expandOptStatements stmts)])
   | `(proc_decl| $p:justparam) => do `($(← expandJustParam p))
 
 macro_rules
   | `(mur_alias|  $pi:paramident : $expr ) => do `(Alias.mk $(← expandParamIdent pi) [murϕ_expr| $expr])
 
 macro_rules
-  | `(program|  $cdecls:const_decls $tdecls:type_decls $vdecls:var_decls $[$procdecls];* $[$rules];*) => do
+  | `(program| $[$sections:decl_section]* $[$procdecls];* $[$rules];*) => do
     let procdeclsSyn ← foldlSyntaxArrayJoin procdecls λ d => `([murϕ_proc_decl| $d])
     let rulesSyn ← foldlSyntaxArrayJoin rules λ r => `([murϕ_rule| $r])
-    `({ vardecls := [murϕ_var_decls| $vdecls], typedecls := [murϕ_type_decls| $tdecls],
-        constdecls := [murϕ_const_decls| $cdecls],
-        procdecls := $procdeclsSyn, rules := $rulesSyn : Program})
+    `({ decls := $(← expandLocalDecls (some sections)), procdecls := $procdeclsSyn, rules := $rulesSyn : Program})
 
 end Murphi

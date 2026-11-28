@@ -44,6 +44,9 @@ def TypeExpr.decEq (a b : TypeExpr) : Decidable (a = b) :=
     | .array i e, .array i' e', _ =>
       have := TypeExpr.decEq i i'; have := TypeExpr.decEq e e'
       decidable_of_iff (i = i' ∧ e = e') (by simp)
+    | .scalarset n, .scalarset n', _ =>
+      have := Expr.decEq n n'
+      decidable_of_iff (n = n') (by simp)
   | isFalse h => isFalse fun e => h (e ▸ rfl)
 termination_by structural a
 
@@ -97,6 +100,9 @@ def Expr.decEq (a b : Expr) : Decidable (a = b) :=
       have := Expr.decEq e₁ f₁; have := Expr.decEq e₂ f₂
       decidable_of_iff (o = p ∧ e₁ = f₁ ∧ e₂ = f₂) (by simp)
     | .negation e, .negation f, _ =>
+      have := Expr.decEq e f
+      decidable_of_iff (e = f) (by simp)
+    | .unaryMinus e, .unaryMinus f, _ =>
       have := Expr.decEq e f
       decidable_of_iff (e = f) (by simp)
     | .conditional c e₁ e₂, .conditional d f₁ f₂, _ =>
@@ -200,6 +206,12 @@ def Statement.decEq (a b : Statement) : Decidable (a = b) :=
     | .assertstmt e m, .assertstmt e' m', _ =>
       have := Expr.decEq e e'
       decidable_of_iff (e = e' ∧ m = m') (by simp)
+    | .assume e m, .assume e' m', _ =>
+      have := Expr.decEq e e'
+      decidable_of_iff (e = e' ∧ m = m') (by simp)
+    | .cover e m, .cover e' m', _ =>
+      have := Expr.decEq e e'
+      decidable_of_iff (e = e' ∧ m = m') (by simp)
     | .putstmtexp e, .putstmtexp e', _ =>
       have := Expr.decEq e e'
       decidable_of_iff (e = e') (by simp)
@@ -269,6 +281,15 @@ def Rule.decEq (a b : Rule) : Decidable (a = b) :=
     | .invariant n e, .invariant n' e', _ =>
       have := Expr.decEq e e'
       decidable_of_iff (n = n' ∧ e = e') (by simp)
+    | .assumption n e, .assumption n' e', _ =>
+      have := Expr.decEq e e'
+      decidable_of_iff (n = n' ∧ e = e') (by simp)
+    | .cover n e, .cover n' e', _ =>
+      have := Expr.decEq e e'
+      decidable_of_iff (n = n' ∧ e = e') (by simp)
+    | .liveness n e, .liveness n' e', _ =>
+      have := Expr.decEq e e'
+      decidable_of_iff (n = n' ∧ e = e') (by simp)
     | .ruleset qs rs, .ruleset qs' rs', _ =>
       have := Quantifier.decEqList qs qs'; have := Rule.decEqList rs rs'
       decidable_of_iff (qs = qs' ∧ rs = rs') (by simp)
@@ -299,5 +320,6 @@ instance : DecidableEq Quantifier := Quantifier.decEq
 instance : DecidableEq Statement := Statement.decEq
 instance : DecidableEq Alias := Alias.decEq
 instance : DecidableEq Rule := Rule.decEq
+deriving instance DecidableEq for Program
 
 end Murphi

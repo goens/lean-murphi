@@ -1,9 +1,33 @@
 name = "Murphi"
 defaultTargets = ["Murphi"]
+testDriver = "murphiTest"
 
 [[lean_lib]]
 name = "Murphi"
 
+# `lake exe murphi FILE.m` checks a Murphi file. It reads the file with the
+# `murphi_file` command, so it runs Lean's frontend and needs the interpreter.
 [[lean_exe]]
 name = "murphi"
-root = "Main"
+root = "Murphi.Main"
+supportInterpreter = true
+
+[[input_dir]]
+name = "rumurTests"
+path = "tests/rumur"
+text = true
+
+[[input_dir]]
+name = "rumurSuite"
+path = "tests/rumur-suite"
+text = true
+
+# The Lean tests, built by the test driver. They read the models in
+# tests/rumur and tests/rumur-suite, so they are rebuilt when these change.
+[[lean_lib]]
+name = "MurphiTest"
+needs = ["rumurTests", "rumurSuite"]
+
+[[lean_exe]]
+name = "murphiTest"
+root = "MurphiTest.Main"
