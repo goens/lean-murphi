@@ -11,5 +11,6 @@ import Murphi.Semantics.Covers
 import Murphi.Semantics.Core
 import Murphi.Semantics.Program
 import Murphi.Semantics.Lemmas
+import Murphi.Semantics.TypeSafety
 import Murphi.Check.Explore
 import Murphi.Check.Lemmas
