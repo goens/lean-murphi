@@ -18,7 +18,7 @@ jobs:
       # The differential tests need rumur, at the commit the semantics follow
       # (see DIFFERENCES.md), where the tests and the README expect it.
       - name: Install rumur's dependencies
-        run: sudo apt-get update && sudo apt-get install -y bison flex cmake libgmp-dev
+        run: sudo apt-get update && sudo apt-get install -y bison flex libfl-dev cmake libgmp-dev
 
       - name: Cache rumur
         id: cache-rumur
