@@ -42,6 +42,10 @@ cover-procedure         ok 4
 cover-ruleset           ok 1
 cover-undefined         error read of undefined value
 duplicate-parameter-local reject
+enum-in-bound           ok 2
+  lean reject -- enumeration constants are declared after the whole type
+enum-named-type-shadow  ok 1
+enum-parameter-type     ok 2
 for-default-step-down   ok 1
 for-step-wrong-direction error infinite loop due to step being in the wrong direction
 function-writes-global  ok 2
@@ -66,6 +70,7 @@ int-int8-local-const-wraps ok 1
 int-int8-mod-min        ok 2
 int-int8-neg-literal-parens ok 1
 int-int8-neg-overflow   error integer overflow in negation
+isundefined-declare     reject
 isundefined-expression  reject
 liveness-after-cover    error cover "x is 1" not hit
 liveness-assume         error liveness property "x is 2" violated

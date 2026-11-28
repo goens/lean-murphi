@@ -83,7 +83,7 @@ abbrev CheckM := StateT Scope (ReaderT Config (Except String))
 def lookupSym (x : ID) : CheckM (Option Sym) := return (← get).lookup x
 
 def declareSym (x : ID) (s : Sym) : CheckM Unit := do
-  if x == "boolean" then throw "boolean is a keyword and cannot be declared"
+  if x == "boolean" || x == "isundefined" then throw s!"{x} is a keyword and cannot be declared"
   match ← get with
   | f :: fs =>
     if (f.lookup x).isSome then throw s!"symbol {x.quote} was previously declared"
@@ -220,10 +220,11 @@ def typeOf : Expr → CheckM STy
       expect (ta.isSimple && tb.isSimple)
         "comparison of records or arrays (outside the supported fragment)"
       return .ty .bool
-    | _ =>
+    | "+" | "-" | "*" | "/" | "%" =>
       expectInt ta "an operand of an arithmetic operator"
       expectInt tb "an operand of an arithmetic operator"
       return .int
+    | _ => throw s!"unknown operator {op}"
   | .negation a => do
     expectBool (← typeOf a) "the argument of !"
     return .ty .bool
@@ -277,8 +278,8 @@ def typeOfSelectors : List (ID ⊕ Expr) → STy → CheckM STy
 /-- `ruleset`: whether the bounds must be constant. -/
 def checkQuantifier (ruleset : Bool) : Quantifier → CheckM Unit
   | .simple x te => do
-    -- rumur discards the enumeration constants declared in the type.
-    let t ← inScope (checkType te)
+    -- As in rumur, the enumeration constants declared in the type are not bound.
+    let t ← checkType te
     expect t.isSimple "quantifier over a type that is not simple"
     declareSym x (.loop (.ty t))
   | .assign x lo hi step => do
@@ -304,9 +305,7 @@ def checkType : TypeExpr → CheckM Ty
     let h ← foldInt hi "the upper bound of a range"
     if h < l then throw "upper bound of range is less than lower bound"
     return .range l h
-  | .enum cs => do
-    cs.forM fun c => declareSym c (.const (some (.enum c)) (.ty (.enum cs)))
-    return .enum cs
+  | .enum cs => pure (.enum cs)
   | .record ds => .record <$> checkFields [] ds
   | .array idx elem => do
     let ti ← checkType idx
@@ -331,6 +330,24 @@ def checkFields (seen : List ID) : List Decl → CheckM (List (ID × Ty))
 
 end
 
+mutual
+def enumLits : TypeExpr → List (List ID)
+  | .enum cs => [cs]
+  | .record ds => enumLitsDecls ds
+  | .array i e => enumLits i ++ enumLits e
+  | _ => []
+
+def enumLitsDecls : List Decl → List (List ID)
+  | [] => []
+  | .var _ te :: ds => enumLits te ++ enumLitsDecls ds
+  | _ :: ds => enumLitsDecls ds
+end
+
+/-- Declare the enumeration constants of a type expression, once its type is
+evaluated (see `Ctx.bindEnumConsts`). -/
+def declareEnums (te : TypeExpr) : CheckM Unit :=
+  (enumLits te).forM fun cs => cs.forM fun c => declareSym c (.const (some (.enum c)) (.ty (.enum cs)))
+
 def checkDecls : List Decl → CheckM Unit
   | [] => pure ()
   | .const x e :: ds => do
@@ -343,10 +360,13 @@ def checkDecls : List Decl → CheckM Unit
     | .error err => throw s!"the value of constant {x.quote} cannot be evaluated: {err}"
     checkDecls ds
   | .type x te :: ds => do
-    declareSym x (.type (← checkType te))
+    let t ← checkType te
+    declareEnums te
+    declareSym x (.type t)
     checkDecls ds
   | .var xs te :: ds => do
     let t ← checkType te
+    declareEnums te
     xs.forM (declareSym · (.var (.ty t)))
     checkDecls ds
 
@@ -443,14 +463,16 @@ def checkCases (k : Body) (t : STy) : List (List Expr × List Statement) → Che
 end
 
 def checkProc (p : ProcDecl) : CheckM Unit := do
-  let (ret, decls) := match p with
+  let (retTe, decls) := match p with
     | .procedure _ _ decls _ => (none, decls)
     | .function _ _ te decls _ => (some te, decls)
   let sym ← inScope do
     let params ← p.formals.flatMapM fun (.mk isVar xs te) => do
       let t ← checkType te
       return xs.map fun x => (x, isVar, t)
-    let ret ← ret.mapM checkType
+    let ret ← retTe.mapM checkType
+    p.formals.forM fun (.mk _ _ te) => declareEnums te
+    retTe.forM declareEnums
     let sym := Sym.proc (params.map (·.2)) ret
     -- The procedure is declared before its parameters, to allow recursion.
     declareSym p.name sym

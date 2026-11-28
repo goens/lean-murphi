@@ -268,20 +268,6 @@ of its type, as in rumur. -/
 def Ty.clearValue : Ty → Value := Ty.build fun t => (t.values.bind (·.head?)).getD .undef
 
 mutual
-/-- All enumeration constants mentioned in a type. Declaring a variable or type
-with an (anonymous) enumeration brings its constants into scope. -/
-def Ty.enumConsts : Ty → List ID
-  | .enum cs => cs
-  | .record fs => Ty.enumConstsFields fs
-  | .array i e => i.enumConsts ++ e.enumConsts
-  | _ => []
-
-def Ty.enumConstsFields : List (ID × Ty) → List ID
-  | [] => []
-  | (_, t) :: fs => t.enumConsts ++ Ty.enumConstsFields fs
-end
-
-mutual
 /-- Check that a value belongs to a type. Values outside an integer range are a
 runtime error (this is how Murphi reports out-of-range assignments); values of the
 wrong shape are a static error. Undefined scalars belong to every scalar type. -/

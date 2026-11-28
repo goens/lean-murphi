@@ -151,6 +151,19 @@ structure Ctx where
   cfg : Config := {}
   deriving Inhabited
 
+mutual
+def TypeExpr.enumConsts : TypeExpr → List ID
+  | .enum cs => cs
+  | .record ds => Decl.enumConstsList ds
+  | .array i e => i.enumConsts ++ e.enumConsts
+  | _ => []
+
+def Decl.enumConstsList : List Decl → List ID
+  | [] => []
+  | .var _ te :: ds => te.enumConsts ++ Decl.enumConstsList ds
+  | _ :: ds => Decl.enumConstsList ds
+end
+
 namespace Ctx
 
 def bind (ctx : Ctx) (x : ID) (b : Binding) : Ctx := { ctx with names := (x, b) :: ctx.names }
@@ -159,8 +172,10 @@ def bindVals (ctx : Ctx) (bs : List (ID × Value)) : Ctx := bs.foldl (fun c (x, 
 
 def bindType (ctx : Ctx) (x : ID) (t : Ty) : Ctx := { ctx with types := (x, t) :: ctx.types }
 
-def bindEnumConsts (ctx : Ctx) (t : Ty) : Ctx :=
-  t.enumConsts.foldl (fun c x => c.bindVal x (.enum x)) ctx
+/-- Bind the enumeration constants declared by a type expression, once the type
+is evaluated. -/
+def bindEnumConsts (ctx : Ctx) (te : TypeExpr) : Ctx :=
+  te.enumConsts.foldl (fun c x => c.bindVal x (.enum x)) ctx
 
 def lookup (ctx : Ctx) (x : ID) : Except Err Binding :=
   match ctx.names.lookup x with
@@ -389,10 +404,10 @@ def declare : List Decl → Ctx → StoreM Ctx
     declare ds (ctx.bindVal x (← e.denote ctx))
   | .type x te :: ds, ctx => do
     let t ← te.denote ctx
-    declare ds ((ctx.bindEnumConsts t).bindType x t)
+    declare ds ((ctx.bindEnumConsts te).bindType x t)
   | .var xs te :: ds, ctx => do
     let t ← te.denote ctx
-    let ctx ← xs.foldlM (init := ctx.bindEnumConsts t) fun ctx x =>
+    let ctx ← xs.foldlM (init := ctx.bindEnumConsts te) fun ctx x =>
       modifyGet fun s => (ctx.bind x (.var s.size t), s.push t.undefValue)
     declare ds ctx
 
@@ -536,11 +551,15 @@ def evalFormals (ctx : Ctx) (fs : List Formal) : Except Err (List (ID × Bool ×
     let t ← te.denote ctx
     return xs.map (·, isVar, t)
 
+/-- The body sees the enumeration constants declared by the types of the
+parameters and the result. -/
 def ProcDecl.denote (ctx : Ctx) : ProcDecl → Except Err ProcSem
   | .procedure _ fs decls body => do
-    return mkProcSem ctx (← evalFormals ctx fs) none decls body
+    let inner := fs.foldl (fun c (.mk _ _ te) => c.bindEnumConsts te) ctx
+    return mkProcSem inner (← evalFormals ctx fs) none decls body
   | .function _ fs te decls body => do
-    return mkProcSem ctx (← evalFormals ctx fs) (some (← te.denote ctx)) decls body
+    let inner := (fs.foldl (fun c (.mk _ _ te) => c.bindEnumConsts te) ctx).bindEnumConsts te
+    return mkProcSem inner (← evalFormals ctx fs) (some (← te.denote ctx)) decls body
 
 /-- The procedure environment, approximated to call depth `n`: with
 `procApprox ctx ps n`, call chains (including recursion) of length at most `n`

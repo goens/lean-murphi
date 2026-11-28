@@ -61,6 +61,10 @@ Everything for imported files, and additionally:
   constants (global and local) at compile time without overflow checks,
   wrapping the result. Programs with such literals, or with constants that
   overflow while being evaluated, are rejected.
+- rumur declares the constants of an enumeration as soon as it reads it, so a
+  later part of the same type (e.g. a range bound in the next record field)
+  can use them. The semantics declares them after the whole type, so such
+  programs are rejected.
 - rumur crashes on rulesets with `:=` quantifiers. The semantics gives them the 
   expected meaning, but they cannot be tested against rumur.
 - rumur compares records and arrays of the same type with `=` and `!=`. The
