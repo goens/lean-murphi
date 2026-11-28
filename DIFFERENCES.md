@@ -46,6 +46,13 @@ Everything for imported files, and additionally:
 - rumur lets rules write loop and ruleset variables (directly, through an
   alias, or as a `var` argument). The semantics binds them to read-only
   values, so such programs are rejected.
+- rumur compares records and arrays of the same type with `=` and `!=`. The
+  semantics only compares scalars, so such programs are rejected.
+- rumur gives `c ? a : b` the type of `a` without checking `b`, so that the
+  value of `b` may not fit where it is used. Programs whose branches have
+  incompatible types are rejected.
+- rumur rejects `put` of an expression of a complex type that is not a
+  designator. The semantics accepts it.
 - An `assume` reached while evaluating an invariant, a top-level assumption, a
   global cover or a liveness property (in a function it calls) makes rumur drop
   the state, while the

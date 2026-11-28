@@ -161,7 +161,6 @@ invariant-failure-message error invariant "hello world" failed
 invariant-syntax        ok 2
   lean skip -- unimplemented (messages after the expression in invariant)
 isundefined-array       reject
-  lean error deadlock -- no well-formedness pass yet: isundefined on an array is accepted
 isundefined-basic       ok 3
 isundefined-decl        ok 2
   lean reject -- functions with side effects are outside the fragment
@@ -169,7 +168,6 @@ isundefined-element     ok 4
 isundefined-function    ok 2
   lean skip -- unimplemented (empty statement lists)
 isundefined-record      reject
-  lean error deadlock -- no well-formedness pass yet: isundefined on a record is accepted
 isundefined-rvalue      reject
   lean error deadlock -- no well-formedness pass yet: isundefined on a non-designator is accepted
 isundefined-rvalue2     reject
@@ -418,7 +416,6 @@ switch-nested           ok 11
 switch-stmt1            ok 4
 switch-stmt2            ok 2
 switch-stmt3            reject
-  lean error deadlock -- no well-formedness pass yet: a switch on a record is accepted
 ternary-operator        ok 2
 trivial-function        ok 2
 two-enums               ok 2
