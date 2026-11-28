@@ -51,9 +51,10 @@ inductive CallOk (ret : Ty) : Except Err (Option Value × List String) → Prop
   | returns : HasDefinedSType (.ty ret) v → CallOk ret (.ok (some v, covers))
   | nonStatic : (∀ msg, err ≠ .static msg) → CallOk ret (.error err)
 
+/-- Arguments may be undefined (see `Expr.denoteArgs`). -/
 inductive HasParamTypes : List (Bool × Ty) → List Value → Prop
   | nil : HasParamTypes [] []
-  | cons : HasDefinedSType (.ty t) v → HasParamTypes ps vs →
+  | cons : HasSType (.ty t) v → HasParamTypes ps vs →
       HasParamTypes ((isVar, t) :: ps) (v :: vs)
 
 /-- On arguments of its parameter types, a function returns a value of its
@@ -182,6 +183,22 @@ theorem HasDefinedSType.coerce (hc : a.coerces b) (h : HasDefinedSType a v) :
     rcases STy.isInt_cases hb with rfl | ⟨lo, hi, rfl⟩
     · exact .ofInt
     · exact ⟨.ty .int, by simp⟩
+  · exact h
+
+/-- Undefined values coerce too, but only to types (not to `.int`). -/
+theorem HasSType.coerce_ty {t : Ty} (hc : a.coerces (.ty t)) (h : HasSType a v) :
+    HasSType (.ty t) v := by
+  simp only [STy.coerces, Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq] at hc
+  rcases hc with ⟨ha, hb⟩ | rfl
+  · obtain ⟨lo, hi, ht⟩ := (STy.isInt_cases hb).resolve_left (by simp)
+    cases ht
+    rcases STy.isInt_cases ha with rfl | ⟨_, _, rfl⟩
+    · cases h; exact .ty .int
+    · cases h with
+      | ty h =>
+        cases h with
+        | undef => exact .ty (.undef rfl)
+        | int => exact .ty .int
   · exact h
 
 theorem STy.coerces_comm : a.coerces b = b.coerces a := by
@@ -693,24 +710,33 @@ theorem call1_sound {f : ID} {d : Designator} {p : ProcSem} {isVar : Bool} {pt r
     (hco : td.coerces (.ty pt)) (hd : Sound (HasSType td) ((d.denote ctx).run s)) :
     SoundResult (.ty ret) (((Expr.call f [.designator d]).denote ctx).run s) := by
   simp only [Expr.denote, ReaderT.run_bind, hp, Option.isNone_some, Bool.and_false,
-    Bool.false_eq_true, ↓reduceIte, ReaderT.run_monadLift, monadLift_self, liftM]
-  exact hd.bind fun v hv => (readDefined_sound hv).bind fun w hw =>
-    callFunction_sound hp hf (.cons (hw.coerce hco) .nil)
+    Bool.false_eq_true, ↓reduceIte]
+  exact hd.bind fun v hv => callFunction_sound hp hf (.cons (hv.coerce_ty hco) .nil)
 
 theorem call_sound {f : ID} {args : List Expr} {p : ProcSem} {ps : List (Bool × Ty)} {ret : Ty}
     (hne : ∀ d, args = [.designator d] → False) (hp : ctx.lookupProc? f = some p)
-    (hf : FunOk s p ps ret) (hargs : Sound (HasParamTypes ps) ((Expr.denoteList args ctx).run s)) :
+    (hf : FunOk s p ps ret) (hargs : Sound (HasParamTypes ps) ((Expr.denoteArgs args ctx).run s)) :
     SoundResult (.ty ret) (((Expr.call f args).denote ctx).run s) := by
   rw [Expr.denote.eq_4 _ _ _ hne]
   simp only [ReaderT.run_bind]
   exact hargs.bind fun _ h => callFunction_sound hp hf h
 
-theorem denoteList_cons_sound {e : Expr} {es : List Expr} {te : STy} {isVar : Bool} {pt : Ty}
-    {ps : List (Bool × Ty)} (he : SoundResult te ((e.denote ctx).run s))
-    (hco : te.coerces (.ty pt)) (hes : Sound (HasParamTypes ps) ((Expr.denoteList es ctx).run s)) :
-    Sound (HasParamTypes ((isVar, pt) :: ps)) ((Expr.denoteList (e :: es) ctx).run s) := by
-  simp only [Expr.denoteList, ReaderT.run_bind, ReaderT.run_pure]
-  exact he.bind fun _ hv => hes.bind fun _ hvs => .ok (.cons (hv.coerce hco) hvs)
+theorem denoteArgs_designator_sound {d : Designator} {es : List Expr} {td : STy} {isVar : Bool}
+    {pt : Ty} {ps : List (Bool × Ty)} (hd : Sound (HasSType td) ((d.denote ctx).run s))
+    (hco : td.coerces (.ty pt)) (hes : Sound (HasParamTypes ps) ((Expr.denoteArgs es ctx).run s)) :
+    Sound (HasParamTypes ((isVar, pt) :: ps))
+      ((Expr.denoteArgs (.designator d :: es) ctx).run s) := by
+  simp only [Expr.denoteArgs, ReaderT.run_bind, ReaderT.run_pure]
+  exact hd.bind fun _ hv => hes.bind fun _ hvs => .ok (.cons (hv.coerce_ty hco) hvs)
+
+theorem denoteArgs_cons_sound {e : Expr} {es : List Expr} {te : STy} {isVar : Bool} {pt : Ty}
+    {ps : List (Bool × Ty)} (hne : ∀ d, e = .designator d → False)
+    (he : SoundResult te ((e.denote ctx).run s))
+    (hco : te.coerces (.ty pt)) (hes : Sound (HasParamTypes ps) ((Expr.denoteArgs es ctx).run s)) :
+    Sound (HasParamTypes ((isVar, pt) :: ps)) ((Expr.denoteArgs (e :: es) ctx).run s) := by
+  rw [Expr.denoteArgs.eq_3 _ _ _ hne]
+  simp only [ReaderT.run_bind, ReaderT.run_pure]
+  exact he.bind fun _ hv => hes.bind fun _ hvs => .ok (.cons (hv.hasType.coerce_ty hco) hvs)
 
 theorem designator_loc_sound {x : ID} {sels : List (ID ⊕ Expr)} {l : Loc} {ty : Ty} {t : STy}
     (hl : rootLoc? ctx x = .ok (some (l, ty)))
@@ -1300,7 +1326,7 @@ theorem typeOf_sound_aux {cfg : Config} {s : Store} (e : Expr) (ctx : Ctx) :
     (motive_4 := fun _ _ => True)
     (motive_5 := fun es ctx => ∀ {sc ps sc'}, Agrees cfg sc ctx s →
       ps.length = es.length → ((checkArgs ps es).run sc).run cfg = .ok ((), sc') →
-      sc' = sc ∧ Sound (HasParamTypes ps) ((Expr.denoteList es ctx).run s))
+      sc' = sc ∧ Sound (HasParamTypes ps) ((Expr.denoteArgs es ctx).run s))
     (motive_6 := fun d ctx => ∀ {sc t sc'}, Agrees cfg sc ctx s →
       ((typeOfDesignator d).run sc).run cfg = .ok (t, sc') →
       sc' = sc ∧ Sound (HasSType t) ((d.denote ctx).run s))
@@ -1388,55 +1414,60 @@ theorem typeOf_sound_aux {cfg : Config} {s : Store} (e : Expr) (ctx : Ctx) :
     obtain rfl : ps = [] := List.eq_nil_of_length_eq_zero hlen
     exact ⟨(Prod.mk.inj (Except.ok.inj h)).2.symm, .ok .nil⟩
   case case28 ih ihs sc ps sc' hag hlen h =>
-    obtain ⟨⟨isVar, pt⟩, ps', rfl⟩ : ∃ p ps', ps = p :: ps' := by
-      cases ps with
-      | nil => simp at hlen
-      | cons p ps => exact ⟨p, ps, rfl⟩
+    obtain ⟨⟨isVar, pt⟩, ps', rfl⟩ := List.exists_cons_of_length_eq_add_one hlen
+    obtain ⟨te, sc₁, he, hco, hrest⟩ := checkArgs_cons_ok h
+    simp only [typeOf] at he
+    obtain ⟨h₁, rd⟩ := ih hag he
+    subst sc₁
+    obtain ⟨h₂, res⟩ := ihs hag (by simpa using hlen) hrest
+    exact ⟨h₂, denoteArgs_designator_sound rd hco res⟩
+  case case29 hne ih ihs sc ps sc' hag hlen h =>
+    obtain ⟨⟨isVar, pt⟩, ps', rfl⟩ := List.exists_cons_of_length_eq_add_one hlen
     obtain ⟨te, sc₁, he, hco, hrest⟩ := checkArgs_cons_ok h
     obtain ⟨h₁, re⟩ := ih hag he
     subst sc₁
     obtain ⟨h₂, res⟩ := ihs hag (by simpa using hlen) hrest
-    exact ⟨h₂, denoteList_cons_sound re hco res⟩
-  case case29 sc st t sc' _ h =>
+    exact ⟨h₂, denoteArgs_cons_sound hne re hco res⟩
+  case case30 sc st t sc' _ h =>
     obtain ⟨rfl, rfl⟩ := typeOfSelectors_nil_ok h
     exact ⟨rfl, evalSelectors_nil_sound⟩
-  case case30 ih sc st t sc' hag h =>
+  case case31 ih sc st t sc' hag h =>
     obtain ⟨fts, ft, rfl, hft, hsels⟩ := typeOfSelectors_field_ok h
     obtain ⟨h₁, rs⟩ := ih hag hsels
     exact ⟨h₁, evalSelectors_field_sound hft rs⟩
-  case case31 ihe ih sc st t sc' hag h =>
+  case case32 ihe ih sc st t sc' hag h =>
     obtain ⟨ti, sc₁, idx, elem, he, rfl, hsels⟩ := typeOfSelectors_index_ok h
     obtain ⟨h₁, re⟩ := ihe hag he
     subst sc₁
     obtain ⟨h₂, rs⟩ := ih hag hsels
     exact ⟨h₂, evalSelectors_index_sound re rs⟩
-  case case32 sc t sc' _ h =>
+  case case33 sc t sc' _ h =>
     obtain ⟨rfl, rfl⟩ := typeOfSelectors_nil_ok h
     exact ⟨rfl, fun hv => .ok ⟨rfl, hv⟩⟩
-  case case33 hft ih sc t sc' hag h =>
+  case case34 hft ih sc t sc' hag h =>
     obtain ⟨fts', ft', heq, hft', hsels⟩ := typeOfSelectors_field_ok h
     cases heq
     rw [hft] at hft'
     cases hft'
     obtain ⟨h₁, rs⟩ := ih hag hsels
     exact ⟨h₁, fun hv => by rw [selectLoc_field_eq hft]; exact rs (read_field hft hv)⟩
-  case case34 hnone sc t sc' _ h =>
+  case case35 hnone sc t sc' _ h =>
     obtain ⟨fts', ft', heq, hft', -⟩ := typeOfSelectors_field_ok h
     cases heq
     rw [hnone] at hft'
     cases hft'
-  case case35 hnot sc t sc' _ h =>
+  case case36 hnot sc t sc' _ h =>
     obtain ⟨fts', _, heq, -⟩ := typeOfSelectors_field_ok h
     cases heq
     exact (hnot _ rfl).elim
-  case case36 ihe ih sc t sc' hag h =>
+  case case37 ihe ih sc t sc' hag h =>
     obtain ⟨ti, sc₁, idx', elem', he, heq, hsels⟩ := typeOfSelectors_index_ok h
     cases heq
     obtain ⟨h₁, re⟩ := ihe hag he
     subst sc₁
     obtain ⟨h₂, -⟩ := ih .undef hag hsels
     exact ⟨h₂, fun hv => selectLoc_index_sound re hv fun i hvi => (ih i hag hsels).2 hvi⟩
-  case case37 hnot sc t sc' _ h =>
+  case case38 hnot sc t sc' _ h =>
     obtain ⟨_, _, _, _, -, heq, -⟩ := typeOfSelectors_index_ok h
     cases heq
     exact (hnot _ _ rfl).elim

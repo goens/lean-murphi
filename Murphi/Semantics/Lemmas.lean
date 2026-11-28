@@ -73,9 +73,7 @@ theorem Expr.denote_ne_undef {e : Expr} {ctx : Ctx} {s : Store} {v : Value}
     obtain ⟨_, _, h⟩ := h
     split at h
     · simp [Except.pure_eq_ok] at h; simp [← h]
-    · simp [Except.bind_eq_ok, liftM, monadLift, MonadLift.monadLift] at h
-      obtain ⟨_, _, h⟩ := h
-      exact callFunction_ne_undef hctx h
+    · exact callFunction_ne_undef hctx h
   case case10 => obtain ⟨_, _, h⟩ := h; exact callFunction_ne_undef hctx h
   case case16 => obtain ⟨_, _, _, _, h⟩ := h; exact evalBinop_ne_undef h
   case case18 => exact literal_ne_undef h

@@ -108,6 +108,8 @@ type-return-unreachable reject
 type-scalarset-bounds   reject
 type-var-argument-range reject
 undefine-dedup          ok 3
+undefined-argument-read error read of undefined value
+undefined-argument-unread ok 2
 undefined-read          error read of undefined value
 unknown-symbol-unreachable reject
 value-semantics         ok 2

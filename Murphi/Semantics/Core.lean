@@ -275,8 +275,8 @@ def Expr.denote : Expr → Ctx → ExprM Value
   | .call f [.designator d], ctx => do
     let v ← d.denote ctx
     if f == "isundefined" && (ctx.lookupProc? f).isNone then return .bool v.isUndef
-    callFunction ctx f [← v.readDefined]
-  | .call f args, ctx => do callFunction ctx f (← Expr.denoteList args ctx)
+    callFunction ctx f [v]
+  | .call f args, ctx => do callFunction ctx f (← Expr.denoteArgs args ctx)
   | .universal q e, ctx => do
     let (x, vs) ← q.denote ctx
     .bool <$> vs.allM fun v => (e.denote (ctx.bindVal x v)).asBool
@@ -296,9 +296,12 @@ def Expr.denote : Expr → Ctx → ExprM Value
     if ← (c.denote ctx).asBool then e₁.denote ctx else e₂.denote ctx
 termination_by structural e => e
 
-def Expr.denoteList : List Expr → Ctx → ExprM (List Value)
+/-- Arguments passed by value. As in rumur, passing a designator does not read
+it, so its value may be undefined: reading the parameter is the error. -/
+def Expr.denoteArgs : List Expr → Ctx → ExprM (List Value)
   | [], _ => pure []
-  | e :: es, ctx => return (← e.denote ctx) :: (← Expr.denoteList es ctx)
+  | .designator d :: es, ctx => return (← d.denote ctx) :: (← Expr.denoteArgs es ctx)
+  | e :: es, ctx => return (← e.denote ctx) :: (← Expr.denoteArgs es ctx)
 
 def Designator.denote : Designator → Ctx → ExprM Value
   | .mk x sels, ctx => do
@@ -379,6 +382,11 @@ def evalFields : List Decl → Ctx → Except Err (List (ID × Ty))
 
 end
 
+/-- An argument passed by value (see `Expr.denoteArgs`). -/
+def Expr.denoteArg : Expr → Ctx → ExprM Value
+  | .designator d, ctx => d.denote ctx
+  | e, ctx => e.denote ctx
+
 def evalCond (e : Expr) (ctx : Ctx) : ExprM Bool := (e.denote ctx).asBool
 
 /-- The location a designator denotes; `none` if it is rooted in a read-only
@@ -436,7 +444,7 @@ def callProcedure (ctx : Ctx) (p : ID) (args : List Expr) : StoreM (List String)
   let actuals ← (ps.varParams.zip args).mapM fun
     | (true, .designator d) => do let (l, t) ← locate d ctx; pure (Arg.ref l t)
     | (true, _) => throw (.static s!"procedure {p}: var parameter needs a designator")
-    | (false, e) => do return .val (← e.denote ctx)
+    | (false, e) => do return .val (← e.denoteArg ctx)
   return (← ps.call actuals).2
 
 /-- `while`, unrolled at most `n` times. Rumur does not bound loops, so running
@@ -510,7 +518,7 @@ def execElsifs : List (Expr × List Statement) → StmtM Unit → Ctx → StmtM 
 def execCases (v : Value) : List (List Expr × List Statement) → StmtM Unit → Ctx → StmtM Unit
   | [], elses, _ => elses
   | (es, body) :: rest, elses, ctx => do
-    if (← Expr.denoteList es ctx).contains v then Statement.denoteList body ctx
+    if (← es.mapM (·.denote ctx)).contains v then Statement.denoteList body ctx
     else execCases v rest elses ctx
 
 end

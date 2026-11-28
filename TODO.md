@@ -24,7 +24,6 @@ Differences that are accepted are in `DIFFERENCES.md`.
 
 ## Semantics
 
-- Add a rumur test for passing an undefined value as a value parameter (the semantics makes it a "read of undefined value" error)
 - Possibly: type safety for well-formedness (`WellFormed.lean`), i.e. a well-formed program never raises a `static` error. A `static` error at run time in a program that rumur accepts is a disagreement with rumur. `TypeSafety.lean` proves it for expressions, assuming that functions behave (`FunOk`). Still missing: statements and declarations, which discharge `FunOk` and establish `Agrees` (the store keeps the declared types, constants hold the values the check computed, type names their types).
 - Integers: mirror rumur's `--value-type auto` (the narrowest type holding every numeric literal, constant range bound and enum size, see `rumur/src/ValueType.cc`); `Config.valueType` currently defaults to `int32`.
 - Prove `procApprox_returnsDefined` (`Lemmas.lean`). It needs a lemma about statements: if `Statement.denoteList body ctx` ends in `return v`, then `v ≠ undef` (given `ctx.ReturnsDefined`). That lemma is mostly unfolding of the `StmtM` stack (`ExceptT`/`StateM`, lifts from `StoreM`, `whileLoop`, `forM`), so it's a good test case for `Std.Do`/`mvcgen`.
