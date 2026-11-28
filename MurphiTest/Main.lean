@@ -3,7 +3,7 @@ import MurphiTest.Domain
 import MurphiTest.EDSL
 import MurphiTest.Semantics
 import MurphiTest.Roundtrip
-import Murphi.Check.Explore
+import Murphi.Frontend
 
 /-!
 # Differential testing against rumur
@@ -69,22 +69,8 @@ def Outcome.parse (s : String) : Option Outcome :=
 
 /-! ## The semantics' outcome -/
 
-def errorText : RuntimeErr → String
-  | .assertion "" => "Assertion failed"
-  | .assertion msg => s!"Assertion failed: {msg}"
-  | .error msg => msg
-  | .outOfRange .. => "out-of-range value"
-  | .indexOutOfRange => "index out of range"
-  | .undefinedRead => "read of undefined value"
-  | .overflow op => s!"integer overflow in {op}"
-  | .divisionByZero => "division by zero"
-  | .modulusByZero => "modulus by zero"
-  | .forStepZero => "infinite loop due to step being 0"
-  | .forStepWrongDirection => "infinite loop due to step being in the wrong direction"
-  | .missingReturn => "reached without returning"
-
 def errOutcome : Err → Outcome
-  | .runtime e => .error (errorText e)
+  | .runtime e => .error e.text
   | .static _ => .reject
   | .outOfFuel => .inconclusive "out of fuel"
   -- Only where rumur would silently drop the state, e.g. in an invariant.
@@ -228,34 +214,7 @@ where
     | _ :: q :: rest => q :: go rest
     | _ => []
 
-structure Settings where
-  cfg : Config := {}
-  deadlock : Bool := true
-
-def valueType? : String → Option ValueType
-  | "uint8_t" => some .uint8 | "int8_t" => some .int8
-  | "uint16_t" => some .uint16 | "int16_t" => some .int16
-  | "uint32_t" => some .uint32 | "int32_t" => some .int32
-  | _ => none
-
-/-- The settings for rumur's flags, or why they are not supported. -/
-def settings (st : Settings) : List String → Except String Settings
-  | [] => pure st
-  | "--value-type" :: t :: fs => do settings (← withValueType st t) fs
-  | "--deadlock-detection" :: "off" :: fs => settings { st with deadlock := false } fs
-  | "--deadlock-detection" :: "stuttering" :: fs => settings { st with deadlock := true } fs
-  -- Flags that only change how the checker runs.
-  | "--threads" :: _ :: fs | "--counterexample-trace" :: _ :: fs | "--sandbox" :: _ :: fs
-  | "--pack-state" :: _ :: fs | "--scalarset-schedules" :: _ :: fs => settings st fs
-  | "--deadlock-detection" :: m :: _ => throw s!"--deadlock-detection {m} is not supported"
-  | f :: fs =>
-    match dropPrefix? f "--value-type=" with
-    | some t => do settings (← withValueType st t) fs
-    | none => throw s!"{f} is not supported"
-where
-  withValueType (st : Settings) (t : String) : Except String Settings := do
-    let some vt := valueType? t | throw s!"--value-type {t} is not supported"
-    return { st with cfg.valueType := vt }
+open Frontend (Settings settings)
 
 /-! ## Running -/
 
@@ -300,7 +259,7 @@ def checkLean (f : MurphiFile) (st : Settings) (rumur : Outcome) : Option LeanEx
     match f.program with
     | .error e => .fail s!"the model cannot be read: {(e.splitOn "\n").head!}"
     | .ok p =>
-      let got := leanOutcome (p.check st.cfg st.deadlock)
+      let got := leanOutcome (p.check st.cfg st.deadlock st.maxStates)
       match lean with
       | some (.outcome want reason) =>
         if got == rumur then .stale s!"agrees with rumur ({got.toString}), but a lean line says {want.toString}"

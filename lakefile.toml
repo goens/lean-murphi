@@ -5,6 +5,13 @@ testDriver = "murphiTest"
 [[lean_lib]]
 name = "Murphi"
 
+# `lake exe murphi FILE.m` checks a Murphi file. It reads the file with the
+# `murphi_file` command, so it runs Lean's frontend and needs the interpreter.
+[[lean_exe]]
+name = "murphi"
+root = "Murphi.Main"
+supportInterpreter = true
+
 [[input_dir]]
 name = "rumurTests"
 path = "tests/rumur"

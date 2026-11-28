@@ -2,6 +2,19 @@
 An embedding of the Murphi model checking language into Lean, with a
 denotational semantics aligned with [rumur](https://github.com/Smattr/rumur).
 
+## Checking a model
+
+```
+lake exe murphi [--value-type TYPE] [--deadlock-detection off|stuttering] [--max-states N] FILE.m
+```
+
+reads `FILE.m` as the `murphi_file` command does, and checks it with the
+semantics: it is rejected if it is not well-formed, and its states are explored
+otherwise. The report and the exit code follow rumur's generated checker (0 if
+no error is found, 1 otherwise, 2 if `--max-states`, by default 10000, is
+reached). The executable is also available with `lake exe murphi` in packages
+that depend on this one.
+
 ## Testing
 
 The models in `tests/rumur`, and a copy of rumur's own test suite in
