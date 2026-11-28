@@ -1,4 +1,5 @@
 import Murphi.Semantics.Program
+import Murphi.Semantics.WellFormed
 
 /-!
 # Executable exploration of the transition system
@@ -193,10 +194,15 @@ def explore (deadlock := true) (maxStates := 10000) : CheckResult :=
 
 end TransitionSystem
 
+/-- Check a program as rumur does: reject it if it is not well-formed, and
+explore its transition system otherwise. -/
 def Program.check (p : Program) (cfg : Config := {}) (deadlock := true) (maxStates := 10000) :
     CheckResult :=
-  match p.denote cfg with
-  | .ok M => M.explore deadlock maxStates
-  | .error e => .error (.program e) none
+  match p.checkWellFormed cfg with
+  | .error why => .error (.program (.static why)) none
+  | .ok () =>
+    match p.denote cfg with
+    | .ok M => M.explore deadlock maxStates
+    | .error e => .error (.program e) none
 
 end Murphi

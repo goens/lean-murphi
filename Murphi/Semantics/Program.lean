@@ -171,17 +171,12 @@ structure TransitionSystem where
   /-- The liveness properties, one per ruleset instance. -/
   liveness : List InvInst
 
-/-- The denotation of a program. Fails only if the program is ill-formed
-(or if constant declarations fail to evaluate). -/
+/-- The transition system of a program: the global declarations give the
+variables and the initial store, and the rules, with rulesets expanded, give the
+startstates, rules and properties. -/
 def Program.denote (p : Program) (cfg : Config := {}) : Except Err TransitionSystem := do
   let ctx : Ctx := { cfg }
   let (ctx, init) ← (declare p.decls ctx).run #[]
-  if let f :: _ := impureFunctions p.procdecls then
-    throw (.static s!"function {f} has side effects (outside the supported fragment)")
-  if let some f := assumeInProperty? p.procdecls p.rules then
-    throw (.static s!"function {f} may run an assume in a property (outside the supported fragment)")
-  if let some why := coversUnsupported? p then
-    throw (.static s!"{why} (outside the supported fragment)")
   let ctx := { ctx with procs := ← procApprox ctx p.procdecls cfg.depth }
   let globals := (ctx.names.filterMap fun
     | (x, .var _ t) => some (x, t)

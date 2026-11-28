@@ -6,10 +6,9 @@ assume-property-undefined error read of undefined value
 assume-startstate       ok 1
 assume-stmt-deadlock    error deadlock
 builtin-redeclare-boolean reject
-  lean error deadlock -- no well-formedness pass yet: the redeclaration is accepted
 builtin-redeclare-true  reject
-  lean error deadlock -- no well-formedness pass yet: the redeclaration is accepted
 builtin-shadow-true     ok 1
+call-wrong-arity        reject
 check-array-index-mismatch reject
 check-bool-to-range     reject
 check-copy-undefined    error read of undefined value
@@ -38,6 +37,7 @@ cover-order             error cover "x was 2" not hit
 cover-procedure         ok 4
 cover-ruleset           ok 1
 cover-undefined         error read of undefined value
+duplicate-parameter-local reject
 for-default-step-down   ok 1
 for-step-wrong-direction error infinite loop due to step being in the wrong direction
 function-writes-global  ok 2
@@ -58,6 +58,7 @@ int-int8-literal-wraps  error out-of-range value
 int-int8-mod-min        ok 2
 int-int8-neg-literal-parens ok 1
 int-int8-neg-overflow   error integer overflow in negation
+isundefined-expression  reject
 liveness-after-cover    error cover "x is 1" not hit
 liveness-assume         error liveness property "x is 2" violated
 liveness-ef             ok 2
@@ -65,8 +66,10 @@ liveness-ruleset        error liveness property "x is i" violated
 liveness-sink           error liveness property "x is 0" violated
 liveness-undefined      error read of undefined value
 liveness-unnamed        error liveness property violated
+local-empty-range       reject
 mutex                   ok 8
 mutex-broken            error invariant "mutex" failed
+procedure-in-expression reject
 purity-alias            ok 1
   lean reject -- functions with side effects are outside the fragment
 purity-calls            ok 1
@@ -79,11 +82,17 @@ recursion               ok 1
 return-bare-in-function reject
 return-bare-in-rule     ok 2
 return-value-in-procedure reject
-  lean error deadlock -- no well-formedness pass yet: the return is never executed
 return-value-in-rule    reject
+ruleset-nonconstant     reject
 scalarset-symmetry      ok 8
 selectors               ok 2
 undefine-dedup          ok 3
 undefined-read          error read of undefined value
+unknown-symbol-unreachable reject
 value-semantics         ok 2
 while-loop              ok 1
+write-constant-unreachable reject
+write-loop-variable     ok 2
+  lean reject -- writes to loop variables are outside the fragment
+write-ruleset-variable  ok 2
+  lean reject -- writes to ruleset variables are outside the fragment

@@ -40,6 +40,12 @@ Everything for imported files, and additionally:
   integer type that holds every number in the model, while the semantics uses
   `Config.valueType`, `int32` by default. To agree with the semantics, rumur
   must be run with the matching `--value-type`, e.g. `int32_t`.
+- The semantics gives a meaning to any program, and agrees with rumur on
+  well-formed programs (`Program.WellFormed`), which `Program.check` checks
+  first. These include the restrictions of the fragment below.
+- rumur lets rules write loop and ruleset variables (directly, through an
+  alias, or as a `var` argument). The semantics binds them to read-only
+  values, so such programs are rejected.
 - An `assume` reached while evaluating an invariant, a top-level assumption, a
   global cover or a liveness property (in a function it calls) makes rumur drop
   the state, while the

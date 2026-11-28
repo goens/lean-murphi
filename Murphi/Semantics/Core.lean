@@ -32,8 +32,8 @@ building the procedure environment as a sequence of approximations
 Choices made where Murphi's documentation is silent or where we model a fragment:
 
 * Expressions do not change the store. Rumur allows functions with side
-  effects, but they are outside the supported fragment: a static check
-  (`impureFunctions`, in `Purity.lean`) rejects them before any rule runs.
+  effects, but they are outside the supported fragment: well-formed programs
+  (`Program.WellFormed`) have none (`impureFunctions`, in `Purity.lean`).
 * `&`, `|`, `->`, `?:` and the quantifiers `forall`/`exists` evaluate
   left to right and stop early, so `i <= N & a[i] = x` does not fail when `i`
   is out of bounds.

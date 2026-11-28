@@ -75,7 +75,6 @@ boolean-const           ok 2
 boolean-literal-case    ok 2
   lean skip -- unimplemented (empty statement lists)
 boolean-shadow          reject
-  lean ok 3 -- no well-formedness pass yet: the keyword boolean can be declared
 bound-basic             ok 7
 bound-illegal           reject
 bound-limit             ok 4
@@ -107,7 +106,6 @@ const-folding5          ok 2
 const-folding6          ok 2
   lean skip -- unimplemented (optional semicolons)
 const-of-function-call  reject
-  lean ok 2 -- no well-formedness pass yet: a constant can be defined by a function call
 cover-basic             ok 2
 cover-basic2            ok 4
 cover-miss              error cover "x was 2" not hit
@@ -125,26 +123,19 @@ double-semicolon        ok 2
 double-semicolon2       ok 2
   lean skip -- unimplemented (empty declarations)
 duplicate-enum-members  reject
-  lean ok 2 -- no well-formedness pass yet: duplicate declarations are accepted
 duplicate-enum-members2 reject
-  lean ok 2 -- no well-formedness pass yet: duplicate declarations are accepted
 duplicate-record-fields reject
-  lean ok 2 -- no well-formedness pass yet: duplicate declarations are accepted
 duplicate-startstate    ok 2
 duplicate-state-fields  reject
-  lean error deadlock -- no well-formedness pass yet: duplicate declarations are accepted
 enum-local-var          ok 1
 error-statement         error hello world
 error-string-injection  ok 2
 escaping-expressions    error index out of range
 for-step-0              reject
-  lean error infinite loop due to step being 0 -- no well-formedness pass yet: a constant step of 0 is an error only when the loop runs
 for-step-0-dynamic      error infinite loop due to step being 0
 for-step-1              reject
-  lean error infinite loop due to step being in the wrong direction -- no well-formedness pass yet: a constant step going the wrong way is an error only when the loop runs
 for-step-neg            ok 2
 for-step-neg-1          reject
-  lean error infinite loop due to step being in the wrong direction -- no well-formedness pass yet: a constant step going the wrong way is an error only when the loop runs
 for-step-neg-overflow   ok 2
 for-step-neg-overflow2  ok 2
 for-variants            ok 1
@@ -157,7 +148,6 @@ function-modifying      ok 2
 function-modifying2     ok 2
   lean reject -- functions with side effects are outside the fragment
 function-order          reject
-  lean ok 2 -- no well-formedness pass yet: a function can be used before its declaration
 function-param-intact   ok 2
 function-return-ignored ok 2
 function1               ok 2
@@ -165,7 +155,6 @@ identifier-case         ok 2
 identifier-case2        ok 2
 identifier-case3        ok 2
 illegal-array-index     reject
-  lean error index out of range -- no well-formedness pass yet: an empty index range is accepted
 index-out-of-range      error index out of range
 invariant-failure-message error invariant "hello world" failed
   lean skip -- unimplemented (optional semicolons)
@@ -270,7 +259,6 @@ read-undefined3         error read of undefined value
 recursion1              ok 6
 recursion2              ok 5
 recursion3              reject
-  lean ok 2 -- no well-formedness pass yet: a function can be used before its declaration
 recursion4              ok 2
 recursion5              ok 2
 reference-function-parameter ok 2
