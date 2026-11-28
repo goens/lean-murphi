@@ -3,10 +3,10 @@ import Murphi.Semantics.WellFormed
 /-!
 # Type safety of expressions
 
-The typing of the well-formedness check is sound for expressions without
-quantifiers: evaluating a well-typed expression raises no `static` error, and
-its value has the type the check computed. Calls are assumed to behave
-(`FunOk`): that functions do is a property of statements.
+The typing of the well-formedness check is sound for expressions: evaluating a
+well-typed expression raises no `static` error, and its value has the type the
+check computed. Calls are assumed to behave (`FunOk`): that functions do is a
+property of statements.
 -/
 
 namespace Murphi
@@ -62,7 +62,9 @@ def FunOk (s : Store) (p : ProcSem) (params : List (Bool × Ty)) (ret : Ty) : Pr
   ∀ vs, HasParamTypes params vs → CallOk ret ((p.call (vs.map .val)).run' s)
 
 inductive SymOk (ctx : Ctx) (s : Store) (x : ID) : Sym → Prop
-  | const : ctx.lookup x = .ok (.val v) → HasSType t v → SymOk ctx s x (.const c t)
+  /-- Constants hold the value the check computed, if it computed one. -/
+  | const : ctx.lookup x = .ok (.val v) → HasSType t v → (∀ w, c = some w → v = w) →
+      SymOk ctx s x (.const c t)
   | loop : ctx.lookup x = .ok (.val v) → HasSType t v → SymOk ctx s x (.loop t)
   | val : ctx.lookup x = .ok (.val v) → HasSType t v → SymOk ctx s x (.val t)
   | var : ctx.lookup x = .ok (.var n t) → s.slot n = .ok v → HasType t v →
@@ -71,39 +73,12 @@ inductive SymOk (ctx : Ctx) (s : Store) (x : ID) : Sym → Prop
       SymOk ctx s x (.var (.ty t))
   | function : ctx.lookupProc? x = some p → FunOk s p ps ret → SymOk ctx s x (.proc ps (some ret))
   | procedure : SymOk ctx s x (.proc ps none)
-  | type : SymOk ctx s x (.type t)
+  | type : ctx.lookupType x = .ok t → SymOk ctx s x (.type t)
 
 structure Agrees (cfg : Config) (sc : Scope) (ctx : Ctx) (s : Store) : Prop where
   cfg : ctx.cfg = cfg
   syms : ∀ x sym, sc.lookup x = some sym → SymOk ctx s x sym
   isundefinedNotDeclared : ctx.lookupProc? "isundefined" = none
-
-end WellFormed
-
-mutual
-def Expr.QuantifierFree : Expr → Prop
-  | .designator d => d.QuantifierFree
-  | .integerConst _ => True
-  | .call _ args => Expr.QuantifierFreeList args
-  | .universal .. | .existential .. => False
-  | .binop _ a b => a.QuantifierFree ∧ b.QuantifierFree
-  | .negation a | .unaryMinus a => a.QuantifierFree
-  | .conditional c a b => c.QuantifierFree ∧ a.QuantifierFree ∧ b.QuantifierFree
-
-def Expr.QuantifierFreeList : List Expr → Prop
-  | [] => True
-  | e :: es => e.QuantifierFree ∧ Expr.QuantifierFreeList es
-
-def Designator.QuantifierFree : Designator → Prop
-  | .mk _ sels => Designator.QuantifierFreeSels sels
-
-def Designator.QuantifierFreeSels : List (ID ⊕ Expr) → Prop
-  | [] => True
-  | .inl _ :: sels => Designator.QuantifierFreeSels sels
-  | .inr e :: sels => e.QuantifierFree ∧ Designator.QuantifierFreeSels sels
-end
-
-namespace WellFormed
 
 /-! ## Sound results -/
 
@@ -816,170 +791,705 @@ theorem selectLoc_index_sound {P : Loc × Ty → Prop} {e : Expr} {sels : List (
 
 end
 
+/-! ## Scopes of quantifiers -/
+
+theorem Scope.lookup_nil_cons {sc : Scope} {y : ID} : Scope.lookup ([] :: sc) y = sc.lookup y := by
+  simp [Scope.lookup, List.findSome?_cons, List.lookup]
+
+theorem Scope.lookup_single_cons {sc : Scope} {x y : ID} {sym : Sym} :
+    Scope.lookup ([(x, sym)] :: sc) y = if y = x then some sym else sc.lookup y := by
+  by_cases h : y = x
+  · subst h; simp [Scope.lookup, List.lookup]
+  · simp [Scope.lookup, List.lookup, beq_false_of_ne h, h]
+
+theorem Ctx.lookup_bindVal_self {ctx : Ctx} {x : ID} {v : Value} :
+    (ctx.bindVal x v).lookup x = .ok (.val v) := by
+  simp [Ctx.bindVal, Ctx.bind, Ctx.lookup]; rfl
+
+theorem Ctx.lookup_bindVal_ne {ctx : Ctx} {x y : ID} {v : Value} (h : y ≠ x) :
+    (ctx.bindVal x v).lookup y = ctx.lookup y := by
+  simp [Ctx.bindVal, Ctx.bind, Ctx.lookup, List.lookup, beq_false_of_ne h]
+
+theorem SymOk.bindVal {ctx : Ctx} {s : Store} {x y : ID} {v : Value} {sym : Sym}
+    (h : SymOk ctx s y sym) (hne : y ≠ x) : SymOk (ctx.bindVal x v) s y sym := by
+  have hl := Ctx.lookup_bindVal_ne (ctx := ctx) (v := v) hne
+  cases h with
+  | const h₁ h₂ h₃ => exact .const (hl.trans h₁) h₂ h₃
+  | loop h₁ h₂ => exact .loop (hl.trans h₁) h₂
+  | val h₁ h₂ => exact .val (hl.trans h₁) h₂
+  | var h₁ h₂ h₃ => exact .var (hl.trans h₁) h₂ h₃
+  | alias h₁ h₂ h₃ => exact .alias (hl.trans h₁) h₂ h₃
+  | function h₁ h₂ => exact .function h₁ h₂
+  | procedure => exact .procedure
+  | type h₁ => exact .type h₁
+
+theorem Agrees.nil {cfg : Config} {sc : Scope} {ctx : Ctx} {s : Store}
+    (h : Agrees cfg sc ctx s) : Agrees cfg ([] :: sc) ctx s where
+  cfg := h.cfg
+  syms x sym hx := h.syms x sym (Scope.lookup_nil_cons ▸ hx)
+  isundefinedNotDeclared := h.isundefinedNotDeclared
+
+/-- The scope and context in the body of a quantifier. -/
+theorem Agrees.bindLoop {cfg : Config} {sc : Scope} {ctx : Ctx} {s : Store} {x : ID} {t : STy}
+    {v : Value} (h : Agrees cfg sc ctx s) (hv : HasSType t v) :
+    Agrees cfg ([(x, .loop t)] :: sc) (ctx.bindVal x v) s where
+  cfg := h.cfg
+  syms y sym hy := by
+    rw [Scope.lookup_single_cons] at hy
+    split at hy
+    · subst_vars
+      cases hy
+      exact .loop Ctx.lookup_bindVal_self hv
+    · exact (h.syms y sym hy).bindVal ‹_›
+  isundefinedNotDeclared := h.isundefinedNotDeclared
+
+/-! ## Inversion of the check on quantifiers and types -/
+
+section
+variable {α β : Type} {cfg : Config} {sc sc' : Scope}
+
+theorem run_get_bind {f : Scope → CheckM β} :
+    ((get >>= f).run sc).run cfg = ((f sc).run sc).run cfg := rfl
+
+theorem run_modify_bind {g : Scope → Scope} {f : PUnit → CheckM β} :
+    ((modify g >>= f).run sc).run cfg = ((f ()).run (g sc)).run cfg := rfl
+
+theorem run_evalConst_bind {e : Expr} {f : Except Err Value → CheckM β} :
+    ((evalConst e >>= f).run sc).run cfg =
+      ((f ((e.denote (constCtx cfg sc)).run #[])).run sc).run cfg := rfl
+
+theorem run_map_ok {f : α → β} {x : CheckM α} {b : β}
+    (h : ((f <$> x).run sc).run cfg = .ok (b, sc')) :
+    ∃ a sc₁, (x.run sc).run cfg = .ok (a, sc₁) ∧ b = f a := by
+  rw [map_eq_pure_bind, run_bind_ok] at h
+  obtain ⟨a, sc₁, hx, h⟩ := h
+  exact ⟨a, sc₁, hx, (run_pure_ok.mp h).1.symm⟩
+
+theorem inScope_ok {m : CheckM α} {a : α} (h : ((inScope m).run sc).run cfg = .ok (a, sc')) :
+    ∃ sc₁, (m.run ([] :: sc)).run cfg = .ok (a, sc₁) ∧ sc' = sc₁.tail := by
+  simp only [inScope, run_modify_bind] at h
+  obtain ⟨b, sc₁, hm, h⟩ := run_bind_ok.mp h
+  simp only [run_modify_bind, run_pure_ok] at h
+  obtain ⟨rfl, rfl⟩ := h
+  exact ⟨sc₁, hm, rfl⟩
+
+theorem declareSym_nil_ok {x : ID} {sym : Sym}
+    (h : ((declareSym x sym).run ([] :: sc)).run cfg = .ok ((), sc')) : sc' = [(x, sym)] :: sc := by
+  unfold declareSym at h
+  split at h
+  · exact absurd h run_throw_ok
+  · simp only [run_get_bind, List.lookup, Option.isSome_none, Bool.false_eq_true,
+      ↓reduceIte] at h
+    change Except.ok ((), _) = _ at h
+    exact (Prod.mk.inj (Except.ok.inj h)).2.symm
+
+theorem fold_ok {e : Expr} {o : Option Value} (h : ((fold e).run sc).run cfg = .ok (o, sc')) :
+    sc' = sc := by
+  simp only [fold, run_get_bind] at h
+  split at h
+  · exact (run_pure_ok.mp h).2.symm
+  · simp only [run_evalConst_bind, run_pure_ok] at h
+    exact h.2.symm
+
+theorem foldInt_ok {e : Expr} {what : String} {n : Int}
+    (h : ((foldInt e what).run sc).run cfg = .ok (n, sc')) :
+    sc' = sc ∧ isConst sc e ∧ (e.denote (constCtx cfg sc)).run #[] = .ok (.int n) := by
+  simp only [foldInt, run_get_bind] at h
+  by_cases hc : isConst sc e
+  · simp only [hc, ↓reduceIte, run_evalConst_bind] at h
+    split at h
+    · obtain ⟨rfl, rfl⟩ := run_pure_ok.mp h
+      exact ⟨rfl, hc, ‹_›⟩
+    all_goals exact absurd h run_throw_ok
+  · simp only [hc] at h
+    exact absurd h run_throw_bind_ok
+
+/-- Checks that do not change the scope. -/
+def ReadOnly (m : CheckM α) : Prop :=
+  ∀ {cfg sc sc' a}, (m.run sc).run cfg = .ok (a, sc') → sc' = sc
+
+theorem ReadOnly.pure {a : α} : ReadOnly (Pure.pure a : CheckM α) :=
+  fun h => (run_pure_ok.mp h).2.symm
+
+theorem ReadOnly.throw {msg : String} : ReadOnly (MonadExcept.throw msg : CheckM α) :=
+  fun h => absurd h run_throw_ok
+
+theorem ReadOnly.bind {m : CheckM α} {f : α → CheckM β} (hm : ReadOnly m)
+    (hf : ∀ a, ReadOnly (f a)) : ReadOnly (m >>= f) := fun h => by
+  obtain ⟨a, sc₁, ha, hb⟩ := run_bind_ok.mp h
+  exact (hf a hb).trans (hm ha)
+
+theorem ReadOnly.fold {e : Expr} : ReadOnly (WellFormed.fold e) := fold_ok
+
+theorem checkStep_ok {lo hi : Expr} {step : Option Expr}
+    (h : ((checkStep lo hi step).run sc).run cfg = .ok ((), sc')) : sc' = sc := by
+  refine (?_ : ReadOnly (checkStep lo hi step)) h
+  unfold checkStep
+  dsimp only
+  repeat' (first
+    | exact ReadOnly.pure | exact ReadOnly.throw | exact ReadOnly.fold
+    | refine ReadOnly.bind ?_ fun _ => ?_ | split)
+
+theorem typeOf_quantifier_ok {q : Quantifier} {e e' : Expr} {t : STy}
+    (he : e' = .universal q e ∨ e' = .existential q e)
+    (h : ((typeOf e').run sc).run cfg = .ok (t, sc')) :
+    ∃ sc₁ sc₂, ((checkQuantifier false q).run ([] :: sc)).run cfg = .ok ((), sc₁) ∧
+      ((typeOf e).run sc₁).run cfg = .ok (.ty .bool, sc₂) ∧ t = .ty .bool ∧ sc' = sc₂.tail := by
+  rcases he with rfl | rfl <;> simp only [typeOf] at h <;>
+  · obtain ⟨sc₃, hb, rfl⟩ := inScope_ok h
+    obtain ⟨_, sc₁, hq, hb⟩ := run_bind_ok.mp hb
+    obtain ⟨te, sc₂, hte, hb⟩ := run_bind_ok.mp hb
+    simp only [expectBool] at hb
+    obtain ⟨hbool, hb⟩ := run_expect_bind_ok.mp hb
+    obtain ⟨rfl, rfl⟩ := run_pure_ok.mp hb
+    obtain rfl := beq_iff_eq.mp hbool
+    exact ⟨sc₁, _, hq, hte, rfl, rfl⟩
+
+theorem checkQuantifier_simple_ok {x : ID} {te : TypeExpr}
+    (h : ((checkQuantifier false (.simple x te)).run sc).run cfg = .ok ((), sc')) :
+    ∃ t sc₁, ((checkType te).run sc).run cfg = .ok (t, sc₁) ∧ t.isSimple ∧
+      ((declareSym x (.loop (.ty t))).run sc₁).run cfg = .ok ((), sc') := by
+  simp only [checkQuantifier] at h
+  obtain ⟨t, sc₁, ht, h⟩ := run_bind_ok.mp h
+  obtain ⟨hs, h⟩ := run_expect_bind_ok.mp h
+  exact ⟨t, sc₁, ht, hs, h⟩
+
+theorem checkQuantifier_assign_ok {x : ID} {lo hi : Expr} {step : Option Expr}
+    (h : ((checkQuantifier false (.assign x lo hi step)).run sc).run cfg = .ok ((), sc')) :
+    ∃ tl th sc₁ sc₂ sc₃ sc₄, ((typeOf lo).run sc).run cfg = .ok (tl, sc₁) ∧ tl.isInt ∧
+      ((typeOf hi).run sc₁).run cfg = .ok (th, sc₂) ∧ th.isInt ∧
+      (match step with
+        | none => sc₃ = sc₂
+        | some e => ∃ ts, ((typeOf e).run sc₂).run cfg = .ok (ts, sc₃) ∧ ts.isInt) ∧
+      ((checkStep lo hi step).run sc₃).run cfg = .ok ((), sc₄) ∧
+      ((declareSym x (.loop .int)).run sc₄).run cfg = .ok ((), sc') := by
+  unfold checkQuantifier at h
+  simp only [expectInt] at h
+  obtain ⟨tl, sc₁, hl, h⟩ := run_bind_ok.mp h
+  obtain ⟨hil, h⟩ := run_expect_bind_ok.mp h
+  obtain ⟨th, sc₂, hh, h⟩ := run_bind_ok.mp h
+  obtain ⟨hih, h⟩ := run_expect_bind_ok.mp h
+  cases step with
+  | none =>
+    simp only [run_get_bind, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at h
+    obtain ⟨_, sc₄, hst, hd⟩ := run_bind_ok.mp h
+    exact ⟨tl, th, sc₁, sc₂, sc₂, sc₄, hl, hil, hh, hih, rfl, hst, hd⟩
+  | some e =>
+    obtain ⟨ts, sc₃, hs, h⟩ := run_bind_ok.mp h
+    obtain ⟨his, h⟩ := run_expect_bind_ok.mp h
+    simp only [run_get_bind, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at h
+    obtain ⟨_, sc₄, hst, hd⟩ := run_bind_ok.mp h
+    exact ⟨tl, th, sc₁, sc₂, sc₃, sc₄, hl, hil, hh, hih, ⟨ts, hs, his⟩, hst, hd⟩
+
+theorem checkType_previouslyDefined_ok {x : ID} {t : Ty}
+    (h : ((checkType (.previouslyDefined x)).run sc).run cfg = .ok (t, sc')) :
+    sc.lookup x = some (.type t) ∧ sc' = sc := by
+  simp only [checkType, run_lookupSym_bind] at h
+  split at h
+  · obtain ⟨rfl, rfl⟩ := run_pure_ok.mp h
+    exact ⟨‹_›, rfl⟩
+  · exact absurd h run_throw_ok
+
+theorem checkType_range_ok {lo hi : Expr} {t : Ty}
+    (h : ((checkType (.integerSubrange lo hi)).run sc).run cfg = .ok (t, sc')) :
+    ∃ tl th sc₁ sc₂ sc₃ l u, ((typeOf lo).run sc).run cfg = .ok (tl, sc₁) ∧
+      ((typeOf hi).run sc₁).run cfg = .ok (th, sc₂) ∧
+      ((foldInt lo "the lower bound of a range").run sc₂).run cfg = .ok (l, sc₃) ∧
+      ((foldInt hi "the upper bound of a range").run sc₃).run cfg = .ok (u, sc') ∧
+      t = .range l u := by
+  simp only [checkType, expectInt] at h
+  obtain ⟨tl, sc₁, hl, h⟩ := run_bind_ok.mp h
+  obtain ⟨-, h⟩ := run_expect_bind_ok.mp h
+  obtain ⟨th, sc₂, hh, h⟩ := run_bind_ok.mp h
+  obtain ⟨-, h⟩ := run_expect_bind_ok.mp h
+  obtain ⟨l, sc₃, hfl, h⟩ := run_bind_ok.mp h
+  obtain ⟨u, sc₄, hfu, h⟩ := run_bind_ok.mp h
+  split at h
+  · exact absurd h run_throw_bind_ok
+  · obtain ⟨rfl, rfl⟩ := run_pure_ok.mp h
+    exact ⟨tl, th, sc₁, sc₂, sc₃, l, u, hl, hh, hfl, hfu, rfl⟩
+
+theorem checkType_scalarset_ok {n : Expr} {t : Ty}
+    (h : ((checkType (.scalarset n)).run sc).run cfg = .ok (t, sc')) :
+    ∃ tn sc₁ k, ((typeOf n).run sc).run cfg = .ok (tn, sc₁) ∧
+      ((foldInt n "the bound of a scalarset").run sc₁).run cfg = .ok (k, sc') ∧ 0 < k ∧
+      t = .scalarset k.toNat := by
+  simp only [checkType, expectInt] at h
+  obtain ⟨tn, sc₁, hn, h⟩ := run_bind_ok.mp h
+  obtain ⟨-, h⟩ := run_expect_bind_ok.mp h
+  obtain ⟨k, sc₂, hk, h⟩ := run_bind_ok.mp h
+  split at h
+  · obtain ⟨rfl, rfl⟩ := run_pure_ok.mp h
+    exact ⟨tn, sc₁, k, hn, hk, ‹_›, rfl⟩
+  · exact absurd h run_throw_bind_ok
+
+/-- Records and arrays are not simple. -/
+theorem checkType_compound_ok {te : TypeExpr} {t : Ty}
+    (hte : (∃ ds, te = .record ds) ∨ ∃ idx elem, te = .array idx elem)
+    (h : ((checkType te).run sc).run cfg = .ok (t, sc')) : t.isSimple = false := by
+  rcases hte with ⟨ds, rfl⟩ | ⟨idx, elem, rfl⟩ <;> simp only [checkType] at h
+  · obtain ⟨_, _, -, rfl⟩ := run_map_ok h
+    rfl
+  · obtain ⟨_, _, -, h⟩ := run_bind_ok.mp h
+    obtain ⟨-, h⟩ := run_expect_bind_ok.mp h
+    obtain ⟨_, _, -, h⟩ := run_bind_ok.mp h
+    obtain ⟨rfl, -⟩ := run_pure_ok.mp h
+    rfl
+
+end
+
+/-! ## Constant expressions
+
+The check evaluates constant expressions in `constCtx`, the semantics in the
+context of the program. -/
+
+theorem Scope.lookup_flatten {sc : Scope} {x : ID} : sc.flatten.lookup x = sc.lookup x := by
+  induction sc with
+  | nil => rfl
+  | cons f sc ih =>
+    simp only [List.flatten_cons, List.lookup_append, ih, Scope.lookup, List.findSome?_cons]
+    cases f.lookup x <;> rfl
+
+theorem lookup_map_constValue {l : List (ID × Sym)} {x : ID} :
+    (l.map fun (y, s) => (y, Binding.val s.constValue)).lookup x =
+      (l.lookup x).map fun s => .val s.constValue := by
+  induction l with
+  | nil => rfl
+  | cons p l ih =>
+    obtain ⟨y, s⟩ := p
+    by_cases h : x = y
+    · subst h; simp [List.lookup]
+    · simp [List.lookup, beq_false_of_ne h, ih]
+
+theorem constCtx_lookup {cfg : Config} {sc : Scope} {x : ID} {sym : Sym}
+    (h : sc.lookup x = some sym) : (constCtx cfg sc).lookup x = .ok (.val sym.constValue) := by
+  simp only [Ctx.lookup, constCtx, lookup_map_constValue, Scope.lookup_flatten, h, Option.map_some]
+  rfl
+
+theorem designator_val_run {ctx : Ctx} {s : Store} {x : ID} {v : Value}
+    (hl : ctx.lookup x = .ok (.val v)) :
+    ((Expr.designator (.mk x [])).denote ctx).run s = v.readDefined := by
+  simp only [Expr.denote, Designator.denote, ReaderT.run_bind, ReaderT.run_monadLift,
+    monadLift_self, liftM, rootLoc?_val hl, hl, ok_bind, evalSelectors]
+  rfl
+
+/-- `r₂` has every successful result of `r₁`. -/
+def Refines {α : Type} (r₁ r₂ : Except Err α) : Prop := ∀ a, r₁ = .ok a → r₂ = .ok a
+
+theorem Refines.refl {α : Type} {r : Except Err α} : Refines r r := fun _ h => h
+
+theorem Refines.bind {α β : Type} {r₁ r₂ : Except Err α} {f₁ f₂ : α → Except Err β}
+    (hr : Refines r₁ r₂) (hf : ∀ a, Refines (f₁ a) (f₂ a)) : Refines (r₁ >>= f₁) (r₂ >>= f₂) := by
+  intro b h
+  cases r₁ with
+  | error => exact nomatch h
+  | ok a => rw [hr a rfl]; exact hf a b h
+
+/-- A constant whose value the check could not compute is undefined in
+`constCtx`, so a successful evaluation there does not read it. -/
+theorem constEval_refines {cfg : Config} {sc : Scope} {ctx : Ctx} {s : Store} (e : Expr)
+    (hag : Agrees cfg sc ctx s) (hc : isConst sc e) :
+    Refines ((e.denote (constCtx cfg sc)).run #[]) ((e.denote ctx).run #[]) := by
+  generalize hcc : constCtx cfg sc = cc
+  revert hcc hc
+  induction e, cc using Expr.denote.induct
+    (motive_2 := fun _ _ => True) (motive_3 := fun _ _ => True) (motive_4 := fun _ _ => True)
+    (motive_5 := fun _ _ => True) (motive_6 := fun _ _ => True) (motive_7 := fun _ _ => True)
+    (motive_8 := fun _ _ _ _ => True)
+  all_goals try trivial
+  all_goals intros
+  case case7 hc hcc | case18 hc hcc =>
+    subst hcc
+    simp only [Expr.denote, ReaderT.run_monadLift, monadLift_self, hag.cfg]
+    exact .refl
+  case case8 d _ _ hc hcc =>
+    subst hcc
+    obtain ⟨x, sels⟩ := d
+    cases sels with
+    | cons => simp [isConst] at hc
+    | nil =>
+      obtain ⟨c, t, hx⟩ : ∃ c t, sc.lookup x = some (.const c t) := by
+        simp only [isConst] at hc
+        split at hc
+        · exact ⟨_, _, ‹_›⟩
+        · simp at hc
+      cases hag.syms x _ hx with
+      | const hl _ hw =>
+        rw [designator_val_run (constCtx_lookup hx), designator_val_run hl]
+        cases c with
+        | none => exact fun _ h => nomatch h
+        | some w => rw [hw w rfl]; exact .refl
+  case case9 hc _ | case10 hc _ | case11 hc _ | case12 hc _ => simp [isConst] at hc
+  case case13 ih₁ ih₂ hc hcc | case14 ih₁ ih₂ hc hcc | case15 ih₁ ih₂ hc hcc =>
+    subst hcc
+    simp only [isConst, Bool.and_eq_true] at hc
+    simp only [Expr.denote, ReaderT.run_bind, ExprM.asBool_run]
+    refine ((ih₁ hc.1 rfl).bind fun _ => .refl).bind fun b => ?_
+    cases b <;> simp only [Bool.false_eq_true, ↓reduceIte, ReaderT.run_bind, ExprM.asBool_run,
+      ReaderT.run_pure]
+    all_goals first | exact .refl | exact ((ih₂ hc.2 rfl).bind fun _ => .refl).bind fun _ => .refl
+  case case16 h₁ h₂ h₃ ih₁ ih₂ hc hcc =>
+    subst hcc
+    simp only [isConst, Bool.and_eq_true] at hc
+    rw [Expr.denote.eq_10 _ _ _ _ h₁ h₂ h₃, Expr.denote.eq_10 _ _ _ _ h₁ h₂ h₃]
+    simp only [ReaderT.run_bind, ReaderT.run_monadLift, monadLift_self, liftM, hag.cfg]
+    exact (ih₁ hc.1 rfl).bind fun _ => (ih₂ hc.2 rfl).bind fun _ => .refl
+  case case17 ih hc hcc =>
+    subst hcc
+    simp only [isConst] at hc
+    simp only [Expr.denote, ReaderT.run_bind, ExprM.asBool_run, ReaderT.run_pure]
+    exact ((ih hc rfl).bind fun _ => .refl).bind fun _ => .refl
+  case case19 hne ih hc hcc =>
+    subst hcc
+    simp only [isConst] at hc
+    rw [Expr.denote.eq_13 _ _ hne, Expr.denote.eq_13 _ _ hne]
+    simp only [ReaderT.run_bind, ReaderT.run_monadLift, monadLift_self, liftM, hag.cfg]
+    exact (ih hc rfl).bind fun _ => .refl
+  case case20 ihc ih₁ ih₂ hc hcc =>
+    subst hcc
+    simp only [isConst, Bool.and_eq_true] at hc
+    simp only [Expr.denote, ReaderT.run_bind, ExprM.asBool_run]
+    refine ((ihc hc.1.1 rfl).bind fun _ => .refl).bind fun b => ?_
+    cases b <;> simp only [Bool.false_eq_true, ↓reduceIte]
+    · exact ih₂ hc.2 rfl
+    · exact ih₁ hc.1.2 rfl
+
+theorem constEval_ok {cfg : Config} {sc : Scope} {ctx : Ctx} {s : Store} {e : Expr} {n : Int}
+    (hag : Agrees cfg sc ctx s) (hc : isConst sc e)
+    (h : (e.denote (constCtx cfg sc)).run #[] = .ok (.int n)) :
+    (e.denote ctx).run #[] = .ok (.int n) :=
+  constEval_refines e hag hc _ h
+
+/-! ## Evaluation of quantifiers and types -/
+
+theorem Ty.values_hasType {t : Ty} (ht : t.isSimple) :
+    ∃ vs, t.values = some vs ∧ ∀ v ∈ vs, HasType t v := by
+  cases t with
+  | bool => exact ⟨_, rfl, by simp only [List.mem_cons, List.not_mem_nil, or_false]; rintro _ (rfl | rfl) <;> exact .bool⟩
+  | range => exact ⟨_, rfl, by simp only [List.mem_map]; rintro _ ⟨_, _, rfl⟩; exact .int⟩
+  | enum => exact ⟨_, rfl, by simp only [List.mem_map]; rintro _ ⟨_, hc, rfl⟩; exact .enum hc⟩
+  | scalarset =>
+    exact ⟨_, rfl, by simp only [List.mem_map, List.mem_range]; rintro _ ⟨_, hi, rfl⟩; exact .scalar hi⟩
+  | record | array => simp [Ty.isSimple] at ht
+
+theorem rangeValues_sound {lo hi : Int} {step : Option Int} :
+    Sound (fun vs => ∀ v ∈ vs, HasSType .int v) (rangeValues lo hi step) := by
+  unfold rangeValues
+  dsimp only
+  generalize step.getD _ = st
+  split
+  · exact .nonStatic (by simp)
+  · split
+    · exact .nonStatic (by simp)
+    · refine .ok ?_
+      simp only [List.mem_map]
+      rintro _ ⟨_, _, rfl⟩
+      exact .int
+
+theorem Sound.map_bool {r : Except Err Bool} (h : Sound (fun _ => True) r) :
+    SoundResult (.ty .bool) (Value.bool <$> r) := by
+  cases h with
+  | ok => exact .ok .ofBool
+  | nonStatic h => exact .nonStatic h
+
+section
+variable {ctx : Ctx} {s : Store}
+
+theorem allM_sound {f : Value → ExprM Bool} {vs : List Value}
+    (h : ∀ v ∈ vs, Sound (fun _ => True) ((f v).run s)) : Sound (fun _ => True) ((vs.allM f).run s) := by
+  induction vs with
+  | nil => exact .ok trivial
+  | cons v vs ih =>
+    simp only [List.allM, ReaderT.run_bind]
+    refine (h v (by simp)).bind fun b _ => ?_
+    cases b
+    · exact .ok trivial
+    · exact ih fun w hw => h w (by simp [hw])
+
+theorem anyM_sound {f : Value → ExprM Bool} {vs : List Value}
+    (h : ∀ v ∈ vs, Sound (fun _ => True) ((f v).run s)) : Sound (fun _ => True) ((vs.anyM f).run s) := by
+  induction vs with
+  | nil => exact .ok trivial
+  | cons v vs ih =>
+    simp only [List.anyM, ReaderT.run_bind]
+    refine (h v (by simp)).bind fun b _ => ?_
+    cases b
+    · exact ih fun w hw => h w (by simp [hw])
+    · exact .ok trivial
+
+theorem quantifier_sound {q : Quantifier} {e e' : Expr} {x : ID} {t : STy}
+    (he : e' = .universal q e ∨ e' = .existential q e)
+    (hq : Sound (fun r => r.1 = x ∧ ∀ v ∈ r.2, HasSType t v) ((q.denote ctx).run s))
+    (hb : ∀ v, HasSType t v → SoundResult (.ty .bool) ((e.denote (ctx.bindVal x v)).run s)) :
+    SoundResult (.ty .bool) ((e'.denote ctx).run s) := by
+  have hbody {vs : List Value} (hvs : ∀ v ∈ vs, HasSType t v) (v : Value) (hv : v ∈ vs) :
+      Sound (fun _ => True) (((e.denote (ctx.bindVal x v)).asBool).run s) := by
+    rw [ExprM.asBool_run]
+    exact asBool_sound (hb v (hvs v hv))
+  rcases he with rfl | rfl <;> simp only [Expr.denote, ReaderT.run_bind, ReaderT.run_map] <;>
+    refine hq.bind fun ⟨y, vs⟩ ⟨hy, hvs⟩ => ?_ <;> obtain rfl : y = x := hy
+  · exact (allM_sound (hbody hvs)).map_bool
+  · exact (anyM_sound (hbody hvs)).map_bool
+
+theorem simple_quantifier_sound {x : ID} {te : TypeExpr} {t : Ty} (hte : te.denote ctx = .ok t)
+    (ht : t.isSimple) :
+    Sound (fun r => r.1 = x ∧ ∀ v ∈ r.2, HasSType (.ty t) v)
+      (((Quantifier.simple x te).denote ctx).run s) := by
+  obtain ⟨vs, hvs, hall⟩ := Ty.values_hasType ht
+  simp only [Quantifier.denote, ReaderT.run_bind, ReaderT.run_monadLift, monadLift_self, liftM,
+    hte, ok_bind, hvs]
+  exact .ok ⟨rfl, fun v hv => .ty (hall v hv)⟩
+
+theorem assign_quantifier_sound {x : ID} {lo hi : Expr} {step : Option Expr} {tl th : STy}
+    (hil : tl.isInt) (hih : th.isInt)
+    (hlo : SoundResult tl ((lo.denote ctx).run s)) (hhi : SoundResult th ((hi.denote ctx).run s))
+    (hstep : ∀ e, step = some e → ∃ ts, ts.isInt ∧ SoundResult ts ((e.denote ctx).run s)) :
+    Sound (fun r => r.1 = x ∧ ∀ v ∈ r.2, HasSType .int v)
+      (((Quantifier.assign x lo hi step).denote ctx).run s) := by
+  simp only [Quantifier.denote, ReaderT.run_bind, ReaderT.run_monadLift, monadLift_self, liftM]
+  refine hlo.bind fun v hv => ?_
+  obtain ⟨l, rfl⟩ := hv.asInt hil
+  refine Sound.bind (P := fun _ => True) (.ok trivial) fun _ _ => ?_
+  refine hhi.bind fun w hw => ?_
+  obtain ⟨u, rfl⟩ := hw.asInt hih
+  refine Sound.bind (P := fun _ => True) (.ok trivial) fun _ _ => ?_
+  cases step with
+  | none =>
+    simp only [ReaderT.run_bind, ReaderT.run_pure, ReaderT.run_monadLift, monadLift_self, pure_bind]
+    exact rangeValues_sound.bind fun vs hvs => .ok ⟨rfl, hvs⟩
+  | some e =>
+    obtain ⟨ts, hts, rs⟩ := hstep e rfl
+    simp only [ReaderT.run_bind, ReaderT.run_map, ReaderT.run_pure, ReaderT.run_monadLift,
+      monadLift_self]
+    refine rs.bind fun v hv => ?_
+    obtain ⟨n, rfl⟩ := hv.asInt hts
+    exact Sound.bind (P := fun _ => True) (.ok trivial) fun _ _ =>
+      rangeValues_sound.bind fun vs hvs => .ok ⟨rfl, hvs⟩
+
+end
+
+theorem range_denote {ctx : Ctx} {lo hi : Expr} {l u : Int}
+    (hl : (lo.denote ctx).run #[] = .ok (.int l)) (hu : (hi.denote ctx).run #[] = .ok (.int u)) :
+    (TypeExpr.integerSubrange lo hi).denote ctx = .ok (.range l u) := by
+  simp only [TypeExpr.denote, hl, hu]
+  rfl
+
+theorem scalarset_denote {ctx : Ctx} {n : Expr} {k : Int}
+    (hn : (n.denote ctx).run #[] = .ok (.int k)) (hk : 0 < k) :
+    (TypeExpr.scalarset n).denote ctx = .ok (.scalarset k.toNat) := by
+  simp only [TypeExpr.denote, hn, ok_bind, Value.asInt, pure_bind, hk, ↓reduceIte]
+  rfl
+
 /-! ## The theorem -/
 
-/-- Also: the check does not change the scope of an expression without
-quantifiers, which the induction needs to check the parts in the same scope. -/
-theorem typeOf_sound_aux {cfg : Config} {sc : Scope} {s : Store} (e : Expr) (ctx : Ctx) :
-    ∀ {t sc'}, e.QuantifierFree → Agrees cfg sc ctx s →
-      ((typeOf e).run sc).run cfg = .ok (t, sc') →
+/-- Also: the check does not change the scope of an expression, which the
+induction needs to check the parts in the same scope. Quantifiers are checked
+in a scope with their variable, and types (`motive_3`) only where they are
+simple. -/
+theorem typeOf_sound_aux {cfg : Config} {s : Store} (e : Expr) (ctx : Ctx) :
+    ∀ {sc t sc'}, Agrees cfg sc ctx s → ((typeOf e).run sc).run cfg = .ok (t, sc') →
       sc' = sc ∧ SoundResult t ((e.denote ctx).run s) := by
   induction e, ctx using Expr.denote.induct
-    (motive_2 := fun _ _ => True) (motive_3 := fun _ _ => True) (motive_4 := fun _ _ => True)
-    (motive_5 := fun es ctx => ∀ {ps sc'}, Expr.QuantifierFreeList es → Agrees cfg sc ctx s →
+    (motive_2 := fun q ctx => ∀ {sc sc'}, Agrees cfg sc ctx s →
+      ((checkQuantifier false q).run ([] :: sc)).run cfg = .ok ((), sc') →
+      ∃ x t, sc' = [(x, .loop t)] :: sc ∧ (∃ v, HasSType t v) ∧
+        Sound (fun r => r.1 = x ∧ ∀ v ∈ r.2, HasSType t v) ((q.denote ctx).run s))
+    (motive_3 := fun te ctx => ∀ {sc t sc'}, Agrees cfg sc ctx s →
+      ((checkType te).run sc).run cfg = .ok (t, sc') → t.isSimple →
+      sc' = sc ∧ te.denote ctx = .ok t)
+    (motive_4 := fun _ _ => True)
+    (motive_5 := fun es ctx => ∀ {sc ps sc'}, Agrees cfg sc ctx s →
       ps.length = es.length → ((checkArgs ps es).run sc).run cfg = .ok ((), sc') →
       sc' = sc ∧ Sound (HasParamTypes ps) ((Expr.denoteList es ctx).run s))
-    (motive_6 := fun d ctx => ∀ {t sc'}, d.QuantifierFree → Agrees cfg sc ctx s →
+    (motive_6 := fun d ctx => ∀ {sc t sc'}, Agrees cfg sc ctx s →
       ((typeOfDesignator d).run sc).run cfg = .ok (t, sc') →
       sc' = sc ∧ Sound (HasSType t) ((d.denote ctx).run s))
-    (motive_7 := fun sels ctx => ∀ {st t sc'}, Designator.QuantifierFreeSels sels →
-      Agrees cfg sc ctx s → ((typeOfSelectors sels st).run sc).run cfg = .ok (t, sc') →
+    (motive_7 := fun sels ctx => ∀ {sc st t sc'}, Agrees cfg sc ctx s →
+      ((typeOfSelectors sels st).run sc).run cfg = .ok (t, sc') →
       sc' = sc ∧ Sound (fun ss => ∀ v, HasSType st v → Sound (HasSType t) (v.get ss))
         ((evalSelectors sels ctx).run s))
-    (motive_8 := fun sels ctx l ty => ∀ {t sc'}, Designator.QuantifierFreeSels sels →
-      Agrees cfg sc ctx s → ((typeOfSelectors sels (.ty ty)).run sc).run cfg = .ok (t, sc') →
+    (motive_8 := fun sels ctx l ty => ∀ {sc t sc'}, Agrees cfg sc ctx s →
+      ((typeOfSelectors sels (.ty ty)).run sc).run cfg = .ok (t, sc') →
       sc' = sc ∧ ((∃ v, s.read l = .ok v ∧ HasType ty v) →
         Sound (fun (l', ty') => t = .ty ty' ∧ ∃ v, s.read l' = .ok v ∧ HasType ty' v)
           ((selectLoc sels ctx l ty).run s)))
   all_goals try trivial
   all_goals intros
-  case case7 t sc' _ hag h =>
+  case case7 sc t sc' hag h =>
     obtain ⟨hf, rfl, rfl⟩ := typeOf_literal_ok h
     exact ⟨rfl, integerConst_sound (hag.cfg ▸ hf)⟩
-  case case8 ih t sc' hq hag h =>
-    simp only [Expr.QuantifierFree] at hq
+  case case8 ih sc t sc' hag h =>
     simp only [typeOf] at h
-    obtain ⟨h₁, rd⟩ := ih hq hag h
+    obtain ⟨h₁, rd⟩ := ih hag h
     exact ⟨h₁, designator_expr_sound rd⟩
-  case case9 ih t sc' hq hag h =>
-    simp only [Expr.QuantifierFree, Expr.QuantifierFreeList, and_true] at hq
+  case case9 ih sc t sc' hag h =>
     rcases typeOf_call1_ok h with ⟨rfl, -, rfl, td, hd⟩ | ⟨isVar, pt, ret, td, hsym, rfl, hd, hco⟩
-    · obtain ⟨h₁, rd⟩ := ih hq hag hd
+    · obtain ⟨h₁, rd⟩ := ih hag hd
       exact ⟨h₁, isundefined_sound hag.isundefinedNotDeclared rd⟩
-    · obtain ⟨h₁, rd⟩ := ih hq hag hd
+    · obtain ⟨h₁, rd⟩ := ih hag hd
       cases hag.syms _ _ hsym with
       | function hp hf => exact ⟨h₁, call1_sound hp hf hco rd⟩
-  case case10 hne ih t sc' hq hag h =>
-    simp only [Expr.QuantifierFree] at hq
+  case case10 hne ih sc t sc' hag h =>
     obtain ⟨ps, ret, hsym, hlen, hargs, rfl⟩ := typeOf_call_ok hne h
-    obtain ⟨h₁, ra⟩ := ih hq hag hlen hargs
+    obtain ⟨h₁, ra⟩ := ih hag hlen hargs
     cases hag.syms _ _ hsym with
     | function hp hf => exact ⟨h₁, call_sound hne hp hf ra⟩
-  case case11 hq _ _ | case12 hq _ _ => simp [Expr.QuantifierFree] at hq
-  case case13 ih₁ ih₂ t sc' hq hag h | case14 ih₁ ih₂ t sc' hq hag h
-      | case15 ih₁ ih₂ t sc' hq hag h | case16 ih₁ ih₂ t sc' hq hag h =>
-    simp only [Expr.QuantifierFree] at hq
+  case case11 ihq ihe sc t sc' hag h | case12 ihq ihe sc t sc' hag h =>
+    obtain ⟨sc₁, sc₂, hq, he, rfl, rfl⟩ :=
+      typeOf_quantifier_ok (by first | exact .inl rfl | exact .inr rfl) h
+    obtain ⟨x, tq, rfl, ⟨w, hw⟩, rq⟩ := ihq hag hq
+    -- The body is checked in the scope of the variable, and evaluated for each of its values.
+    obtain ⟨rfl, -⟩ := ihe x w (hag.bindLoop hw) he
+    exact ⟨rfl, quantifier_sound (by first | exact .inl rfl | exact .inr rfl) rq
+      fun v hv => (ihe x v (hag.bindLoop hv) he).2⟩
+  case case13 ih₁ ih₂ sc t sc' hag h | case14 ih₁ ih₂ sc t sc' hag h
+      | case15 ih₁ ih₂ sc t sc' hag h | case16 ih₁ ih₂ sc t sc' hag h =>
     obtain ⟨ta, tb, sc₁, ha, hb, ht⟩ := typeOf_binop_ok h
-    obtain ⟨h₁, ra⟩ := ih₁ hq.1 hag ha
+    obtain ⟨h₁, ra⟩ := ih₁ hag ha
     subst sc₁
-    obtain ⟨h₂, rb⟩ := ih₂ hq.2 hag hb
+    obtain ⟨h₂, rb⟩ := ih₂ hag hb
     exact ⟨h₂, binop_sound ht ra rb⟩
-  case case17 ih t sc' hq hag h =>
-    simp only [Expr.QuantifierFree] at hq
+  case case17 ih sc t sc' hag h =>
     obtain ⟨ha, rfl⟩ := typeOf_negation_ok h
-    obtain ⟨h₁, ra⟩ := ih hq hag ha
+    obtain ⟨h₁, ra⟩ := ih hag ha
     exact ⟨h₁, negation_sound ra⟩
-  case case18 t sc' _ hag h =>
+  case case18 sc t sc' hag h =>
     obtain ⟨hf, rfl, rfl⟩ := typeOf_negLiteral_ok h
     exact ⟨rfl, negLiteral_sound (hag.cfg ▸ hf)⟩
-  case case19 hne ih t sc' hq hag h =>
-    simp only [Expr.QuantifierFree] at hq
+  case case19 hne ih sc t sc' hag h =>
     obtain ⟨ta, ha, hi, rfl⟩ := typeOf_unaryMinus_ok hne h
-    obtain ⟨h₁, ra⟩ := ih hq hag ha
+    obtain ⟨h₁, ra⟩ := ih hag ha
     exact ⟨h₁, unaryMinus_sound hne hi ra⟩
-  case case20 ihc ih₁ ih₂ t sc' hq hag h =>
-    simp only [Expr.QuantifierFree] at hq
+  case case20 ihc ih₁ ih₂ sc t sc' hag h =>
     obtain ⟨tb, sc₁, sc₂, hc, ha, hb, hco⟩ := typeOf_conditional_ok h
-    obtain ⟨h₁, rc⟩ := ihc hq.1 hag hc
+    obtain ⟨h₁, rc⟩ := ihc hag hc
     subst sc₁
-    obtain ⟨h₂, ra⟩ := ih₁ hq.2.1 hag ha
+    obtain ⟨h₂, ra⟩ := ih₁ hag ha
     subst sc₂
-    obtain ⟨h₃, rb⟩ := ih₂ hq.2.2 hag hb
+    obtain ⟨h₃, rb⟩ := ih₂ hag hb
     exact ⟨h₃, conditional_sound hco rc ra rb⟩
-  case case21 x sels ctx ihl ihs t sc' hq hag h =>
-    simp only [Designator.QuantifierFree] at hq
+  case case21 x sels ctx ihl ihs sc t sc' hag h =>
     obtain ⟨sym, rt, hsym, hk, hsels⟩ := typeOfDesignator_ok h
     have hok := hag.syms x sym hsym
     -- Variables and aliases are read through a location, the other names are values.
     rcases hk with rfl | ⟨c, rfl⟩ | rfl | rfl
     · cases hok with
       | var hl hs hv =>
-        obtain ⟨h₁, rl⟩ := ihl _ _ hq hag hsels
+        obtain ⟨h₁, rl⟩ := ihl _ _ hag hsels
         exact ⟨h₁, designator_loc_sound (rootLoc?_var hl) (rl ⟨_, Store.read_slot hs, hv⟩)⟩
       | alias hl hr hv =>
-        obtain ⟨h₁, rl⟩ := ihl _ _ hq hag hsels
+        obtain ⟨h₁, rl⟩ := ihl _ _ hag hsels
         exact ⟨h₁, designator_loc_sound (rootLoc?_alias hl) (rl ⟨_, hr, hv⟩)⟩
     all_goals
-      obtain ⟨h₁, rs⟩ := ihs hq hag hsels
+      obtain ⟨h₁, rs⟩ := ihs hag hsels
       cases hok
       exact ⟨h₁, designator_val_sound ‹_› ‹_› rs⟩
-  case case27 ps sc' _ _ hlen h =>
+  case case27 sc ps sc' _ hlen h =>
     obtain rfl : ps = [] := List.eq_nil_of_length_eq_zero hlen
     exact ⟨(Prod.mk.inj (Except.ok.inj h)).2.symm, .ok .nil⟩
-  case case28 ih ihs ps sc' hq hag hlen h =>
-    simp only [Expr.QuantifierFreeList] at hq
+  case case28 ih ihs sc ps sc' hag hlen h =>
     obtain ⟨⟨isVar, pt⟩, ps', rfl⟩ : ∃ p ps', ps = p :: ps' := by
       cases ps with
       | nil => simp at hlen
       | cons p ps => exact ⟨p, ps, rfl⟩
     obtain ⟨te, sc₁, he, hco, hrest⟩ := checkArgs_cons_ok h
-    obtain ⟨h₁, re⟩ := ih hq.1 hag he
+    obtain ⟨h₁, re⟩ := ih hag he
     subst sc₁
-    obtain ⟨h₂, res⟩ := ihs hq.2 hag (by simpa using hlen) hrest
+    obtain ⟨h₂, res⟩ := ihs hag (by simpa using hlen) hrest
     exact ⟨h₂, denoteList_cons_sound re hco res⟩
-  case case29 st t sc' _ _ h =>
+  case case29 sc st t sc' _ h =>
     obtain ⟨rfl, rfl⟩ := typeOfSelectors_nil_ok h
     exact ⟨rfl, evalSelectors_nil_sound⟩
-  case case30 ih st t sc' hq hag h =>
-    simp only [Designator.QuantifierFreeSels] at hq
+  case case30 ih sc st t sc' hag h =>
     obtain ⟨fts, ft, rfl, hft, hsels⟩ := typeOfSelectors_field_ok h
-    obtain ⟨h₁, rs⟩ := ih hq hag hsels
+    obtain ⟨h₁, rs⟩ := ih hag hsels
     exact ⟨h₁, evalSelectors_field_sound hft rs⟩
-  case case31 ihe ih st t sc' hq hag h =>
-    simp only [Designator.QuantifierFreeSels] at hq
+  case case31 ihe ih sc st t sc' hag h =>
     obtain ⟨ti, sc₁, idx, elem, he, rfl, hsels⟩ := typeOfSelectors_index_ok h
-    obtain ⟨h₁, re⟩ := ihe hq.1 hag he
+    obtain ⟨h₁, re⟩ := ihe hag he
     subst sc₁
-    obtain ⟨h₂, rs⟩ := ih hq.2 hag hsels
+    obtain ⟨h₂, rs⟩ := ih hag hsels
     exact ⟨h₂, evalSelectors_index_sound re rs⟩
-  case case32 t sc' _ _ h =>
+  case case32 sc t sc' _ h =>
     obtain ⟨rfl, rfl⟩ := typeOfSelectors_nil_ok h
     exact ⟨rfl, fun hv => .ok ⟨rfl, hv⟩⟩
-  case case33 hft ih t sc' hq hag h =>
-    simp only [Designator.QuantifierFreeSels] at hq
+  case case33 hft ih sc t sc' hag h =>
     obtain ⟨fts', ft', heq, hft', hsels⟩ := typeOfSelectors_field_ok h
     cases heq
     rw [hft] at hft'
     cases hft'
-    obtain ⟨h₁, rs⟩ := ih hq hag hsels
+    obtain ⟨h₁, rs⟩ := ih hag hsels
     exact ⟨h₁, fun hv => by rw [selectLoc_field_eq hft]; exact rs (read_field hft hv)⟩
-  case case34 hnone t sc' _ _ h =>
+  case case34 hnone sc t sc' _ h =>
     obtain ⟨fts', ft', heq, hft', -⟩ := typeOfSelectors_field_ok h
     cases heq
     rw [hnone] at hft'
     cases hft'
-  case case35 hnot t sc' _ _ h =>
+  case case35 hnot sc t sc' _ h =>
     obtain ⟨fts', _, heq, -⟩ := typeOfSelectors_field_ok h
     cases heq
     exact (hnot _ rfl).elim
-  case case36 ihe ih t sc' hq hag h =>
-    simp only [Designator.QuantifierFreeSels] at hq
+  case case36 ihe ih sc t sc' hag h =>
     obtain ⟨ti, sc₁, idx', elem', he, heq, hsels⟩ := typeOfSelectors_index_ok h
     cases heq
-    obtain ⟨h₁, re⟩ := ihe hq.1 hag he
+    obtain ⟨h₁, re⟩ := ihe hag he
     subst sc₁
-    obtain ⟨h₂, -⟩ := ih .undef hq.2 hag hsels
-    exact ⟨h₂, fun hv => selectLoc_index_sound re hv fun i hvi => (ih i hq.2 hag hsels).2 hvi⟩
-  case case37 hnot t sc' _ _ h =>
+    obtain ⟨h₂, -⟩ := ih .undef hag hsels
+    exact ⟨h₂, fun hv => selectLoc_index_sound re hv fun i hvi => (ih i hag hsels).2 hvi⟩
+  case case37 hnot sc t sc' _ h =>
     obtain ⟨_, _, _, _, -, heq, -⟩ := typeOfSelectors_index_ok h
     cases heq
     exact (hnot _ _ rfl).elim
+  case case1 x ctx sc t sc' hag h _ =>
+    obtain ⟨hx, rfl⟩ := checkType_previouslyDefined_ok h
+    cases hag.syms x _ hx with
+    | type hl => exact ⟨rfl, hl⟩
+  case case2 ihl ihh sc t sc' hag h _ =>
+    obtain ⟨tl, th, sc₁, sc₂, sc₃, l, u, hl, hh, hfl, hfu, rfl⟩ := checkType_range_ok h
+    obtain ⟨rfl, -⟩ := ihl hag hl
+    obtain ⟨rfl, -⟩ := ihh hag hh
+    obtain ⟨rfl, hcl, hel⟩ := foldInt_ok hfl
+    obtain ⟨rfl, hcu, heu⟩ := foldInt_ok hfu
+    exact ⟨rfl, range_denote (constEval_ok hag hcl hel) (constEval_ok hag hcu heu)⟩
+  case case3 sc t sc' _ h _ =>
+    simp only [checkType] at h
+    obtain ⟨rfl, rfl⟩ := run_pure_ok.mp h
+    exact ⟨rfl, rfl⟩
+  case case4 sc t sc' _ h hs =>
+    simp [checkType_compound_ok (.inl ⟨_, rfl⟩) h] at hs
+  case case5 sc t sc' _ h hs =>
+    simp [checkType_compound_ok (.inr ⟨_, _, rfl⟩) h] at hs
+  case case6 ihn sc t sc' hag h _ =>
+    obtain ⟨tn, sc₁, k, hn, hk, hpos, rfl⟩ := checkType_scalarset_ok h
+    obtain ⟨rfl, -⟩ := ihn hag hn
+    obtain ⟨rfl, hc, he⟩ := foldInt_ok hk
+    exact ⟨rfl, scalarset_denote (constEval_ok hag hc he) hpos⟩
+  case case22 ih sc sc' hag h =>
+    obtain ⟨t, sc₁, ht, hs, hd⟩ := checkQuantifier_simple_ok h
+    obtain ⟨rfl, hte⟩ := ih hag.nil ht hs
+    exact ⟨_, _, declareSym_nil_ok hd, ⟨_, .ty (.undef hs)⟩, simple_quantifier_sound hte hs⟩
+  case case23 x lo hi step ctx ihl ihh ihs sc sc' hag h =>
+    obtain ⟨tl, th, sc₁, sc₂, sc₃, sc₄, hl, hil, hh, hih, hs, hst, hd⟩ :=
+      checkQuantifier_assign_ok h
+    obtain ⟨rfl, rl⟩ := ihl hag.nil hl
+    obtain ⟨rfl, rh⟩ := ihh hag.nil hh
+    have hstep : sc₃ = [] :: sc ∧
+        ∀ e, step = some e → ∃ ts, ts.isInt ∧ SoundResult ts ((e.denote ctx).run s) := by
+      cases step with
+      | none => exact ⟨hs, fun _ h => nomatch h⟩
+      | some e =>
+        obtain ⟨ts, hts, hi⟩ := hs
+        obtain ⟨rfl, rs⟩ := ihs hag.nil hts
+        exact ⟨rfl, fun _ h => by cases h; exact ⟨ts, hi, rs⟩⟩
+    obtain ⟨rfl, hstep⟩ := hstep
+    obtain rfl := checkStep_ok hst
+    exact ⟨_, _, declareSym_nil_ok hd, ⟨.int 0, .int⟩,
+      assign_quantifier_sound hil hih rl rh hstep⟩
 
-theorem typeOf_sound_quantifierFree {cfg : Config} {sc sc' : Scope} {ctx : Ctx} {s : Store}
-    {e : Expr} {t : STy} (hq : e.QuantifierFree) (hag : Agrees cfg sc ctx s)
-    (h : ((typeOf e).run sc).run cfg = .ok (t, sc')) :
+theorem typeOf_sound {cfg : Config} {sc sc' : Scope} {ctx : Ctx} {s : Store} {e : Expr} {t : STy}
+    (hag : Agrees cfg sc ctx s) (h : ((typeOf e).run sc).run cfg = .ok (t, sc')) :
     SoundResult t ((e.denote ctx).run s) :=
-  (typeOf_sound_aux e ctx hq hag h).2
+  (typeOf_sound_aux e ctx hag h).2
 
 end WellFormed
 

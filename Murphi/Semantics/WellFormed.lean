@@ -109,12 +109,19 @@ def isConst (sc : Scope) : Expr → Bool
   | .conditional c a b => isConst sc c && isConst sc a && isConst sc b
   | _ => false
 
+def Sym.constValue : Sym → Value
+  | .const (some v) _ => v
+  | _ => .undef
+
+/-- The context in which constant expressions are evaluated: the constants in
+scope with their values. -/
+def constCtx (cfg : Config) (sc : Scope) : Ctx where
+  cfg
+  names := sc.flatten.map fun (x, s) => (x, .val s.constValue)
+
 /-- Evaluate an expression with the constants in scope. -/
 def evalConst (e : Expr) : CheckM (Except Err Value) := do
-  let names := (← get).flatten.map fun (x, s) => (x, Binding.val <| match s with
-    | .const (some v) _ => v
-    | _ => .undef)
-  return (e.denote { cfg := ← read, names }).run #[]
+  return (e.denote (constCtx (← read) (← get))).run #[]
 
 /-- The value of a constant expression, if it evaluates. -/
 def fold (e : Expr) : CheckM (Option Value) := do
