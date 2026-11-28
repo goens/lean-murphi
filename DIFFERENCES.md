@@ -46,6 +46,10 @@ Everything for imported files, and additionally:
 - rumur lets rules write loop and ruleset variables (directly, through an
   alias, or as a `var` argument). The semantics binds them to read-only
   values, so such programs are rejected.
+- rumur wraps literals that do not fit the value type, and evaluates
+  constants (global and local) at compile time without overflow checks,
+  wrapping the result. Programs with such literals, or with constants that
+  overflow while being evaluated, are rejected.
 - rumur compares records and arrays of the same type with `=` and `!=`. The
   semantics only compares scalars, so such programs are rejected.
 - rumur gives `c ? a : b` the type of `a` without checking `b`, so that the

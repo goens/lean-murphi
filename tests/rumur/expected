@@ -52,13 +52,17 @@ int-auto-uint8-underflow error integer overflow in subtraction
 int-int32-no-underflow  error deadlock
 int-int8-add-overflow   error integer overflow in addition
 int-int8-const-decl-wraps ok 1
-  lean error integer overflow in addition -- constant declarations are checked for overflow
+  lean reject -- constants that cannot be evaluated without overflow are not well-formed
 int-int8-const-expr-overflow error integer overflow in addition
 int-int8-div-overflow   error integer overflow in division
 int-int8-literal-in-expr error integer overflow in subtraction
-  lean reject -- a literal that does not fit is a static error
+  lean reject -- literals that do not fit the value type are not well-formed
+int-int8-literal-unreachable ok 1
+  lean reject -- literals that do not fit the value type are not well-formed
 int-int8-literal-wraps  error out-of-range value
-  lean reject -- a literal that does not fit is a static error
+  lean reject -- literals that do not fit the value type are not well-formed
+int-int8-local-const-wraps ok 1
+  lean reject -- constants that cannot be evaluated without overflow are not well-formed
 int-int8-mod-min        ok 2
 int-int8-neg-literal-parens ok 1
 int-int8-neg-overflow   error integer overflow in negation

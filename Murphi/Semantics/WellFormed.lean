@@ -109,22 +109,26 @@ def isConst (sc : Scope) : Expr → Bool
   | .conditional c a b => isConst sc c && isConst sc a && isConst sc b
   | _ => false
 
-/-- The value of a constant expression, if it evaluates. -/
-def fold (e : Expr) : CheckM (Option Value) := do
-  let sc ← get
-  if !isConst sc e then return none
-  let names := sc.flatten.map fun (x, s) => (x, Binding.val <| match s with
+/-- Evaluate an expression with the constants in scope. -/
+def evalConst (e : Expr) : CheckM (Except Err Value) := do
+  let names := (← get).flatten.map fun (x, s) => (x, Binding.val <| match s with
     | .const (some v) _ => v
     | _ => .undef)
-  return ((e.denote { cfg := ← read, names }).run #[]).toOption
+  return (e.denote { cfg := ← read, names }).run #[]
+
+/-- The value of a constant expression, if it evaluates. -/
+def fold (e : Expr) : CheckM (Option Value) := do
+  if !isConst (← get) e then return none
+  return (← evalConst e).toOption
 
 /-- The value of a constant integer expression, which rumur needs at compile
 time. -/
 def foldInt (e : Expr) (what : String) : CheckM Int := do
   unless isConst (← get) e do throw s!"{what} is not a constant"
-  match ← fold e with
-  | some (.int n) => pure n
-  | _ => throw s!"{what} cannot be evaluated"
+  match ← evalConst e with
+  | .ok (.int n) => pure n
+  | .ok _ => throw s!"{what} is not an integer"
+  | .error err => throw s!"{what} cannot be evaluated: {err}"
 
 /-- rumur rejects `for` loops whose step is 0, or goes away from a constant upper
 bound. -/
@@ -174,7 +178,10 @@ def writableType (x : ID) : CheckM STy := do
 mutual
 
 def typeOf : Expr → CheckM STy
-  | .integerConst _ => pure .int
+  -- rumur wraps literals that do not fit the value type.
+  | .integerConst n => do
+    expect ((← read).valueType.fits n) s!"the literal {n} does not fit the value type"
+    return .int
   | .designator d => typeOfDesignator d
   | .call f [.designator d] => do
     if f == "isundefined" && (← lookupSym f).isNone then
@@ -220,6 +227,9 @@ def typeOf : Expr → CheckM STy
   | .negation a => do
     expectBool (← typeOf a) "the argument of !"
     return .ty .bool
+  | .unaryMinus (.integerConst n) => do
+    expect ((← read).valueType.fits (-n)) s!"the literal {-n} does not fit the value type"
+    return .int
   | .unaryMinus a => do
     expectInt (← typeOf a) "the argument of -"
     return .int
@@ -326,7 +336,11 @@ def checkDecls : List Decl → CheckM Unit
   | .const x e :: ds => do
     let t ← typeOf e
     unless isConst (← get) e do throw s!"definition of constant {x.quote} is not a constant"
-    declareSym x (.const (← fold e) t)
+    -- rumur evaluates constants without overflow checks and wraps the result
+    -- to the value type, where the semantics reports the overflow.
+    match ← evalConst e with
+    | .ok v => declareSym x (.const (some v) t)
+    | .error err => throw s!"the value of constant {x.quote} cannot be evaluated: {err}"
     checkDecls ds
   | .type x te :: ds => do
     declareSym x (.type (← checkType te))
