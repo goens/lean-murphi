@@ -1,7 +1,18 @@
 # Differences from rumur
 
-This project can import files with `murphi_file` and `murphi_dir` as well as embed Murphi code with `[murϕ| …]` expressions.
-This file documents differences in the supported fragment for both cases.
+Our semantics are based on [rumur](https://github.com/Smattr/rumur/)'s
+implementation of murphi, with extensions, at commit
+[903a90cc783f0081d047c09fba2598839f19bd68](https://github.com/Smattr/rumur/commit/903a90cc783f0081d047c09fba2598839f19bd68).
+
+The semantics are tested to be _sound_ with regards to rumur, i.e. if both produce an
+output, the outputs agree. (This is only tested via differential testing though, not 
+verified). This document explains what falls outside of this intersection (i.e. 
+mostly what behaviour of rumur we don't support or don't modl).
+
+There is distinction between the two modes of importing murphi models, as `.m` files with 
+the `murphi_file` and `murphi_dir` commands, as well as embedded Murphi code in Lean 
+with `[murϕ| …]` expressions.  This file documents differences in the supported fragment 
+for both cases.
 
 ## Imported files (`murphi_file`, `murphi_dir`)
 
@@ -50,6 +61,8 @@ Everything for imported files, and additionally:
   constants (global and local) at compile time without overflow checks,
   wrapping the result. Programs with such literals, or with constants that
   overflow while being evaluated, are rejected.
+- rumur crashes on rulesets with `:=` quantifiers. The semantics gives them the 
+  expected meaning, but they cannot be tested against rumur.
 - rumur compares records and arrays of the same type with `=` and `!=`. The
   semantics only compares scalars, so such programs are rejected.
 - rumur gives `c ? a : b` the type of `a` without checking `b`, so that the
